@@ -7,7 +7,7 @@ signal indexed(id: String, pages: PackedStringArray, error: String)
 signal ready_pages(id: String, indices: Array, textures: Array)
 
 const Archive = preload("res://scripts/comic_archive.gd")
-const Cbz = preload("res://scripts/cbz_archive.gd")
+const Factory = preload("res://scripts/archive_factory.gd")
 
 # A 16 Mi-pixel RGBA8 image with mipmaps is <86 MiB. Reserve two pages
 # here (including small PNGs), two more for the renderer during a swap,
@@ -175,7 +175,7 @@ func _exit_tree() -> void:
 
 # Worker entry points. Never touch a Node or a rendering resource here.
 static func _index_archive(path: String) -> Dictionary:
-	var archive := Cbz.new()
+	var archive := Factory.create(path)
 	var error := archive.open(path)
 	return {"archive": archive if error.is_empty() else null, "error": error}
 

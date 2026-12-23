@@ -1,9 +1,6 @@
 extends "res://scripts/comic_archive.gd"
 
-const Decoder = preload("res://scripts/image_decoder.gd")
-const MAX_ENTRIES := 20000
 const MAX_DIRECTORY := 8 * 1024 * 1024
-const EXTENSIONS := ["jpg", "jpeg", "png", "webp", "bmp"]
 
 var _zip: ZIPReader
 var _lengths := {}
@@ -66,28 +63,6 @@ func read(index: int) -> Image:
 	if data.size() != expected:
 		return null
 	return _decoder.decode_bytes(data)
-
-static func _page_before(a: String, b: String) -> bool:
-	var order := a.naturalnocasecmp_to(b)
-	return a < b if order == 0 else order < 0
-
-static func _is_page(path: String) -> bool:
-	var normalized := path.replace("\\", "/").to_lower()
-	if normalized.get_extension() not in EXTENSIONS:
-		return false
-	for part in normalized.split("/", false):
-		if part == ".":
-			continue
-		if part.begins_with(".") or part in ["__macosx", "thumbs", "thumbnails", "@eadir", "metadata"]:
-			return false
-	var stem := normalized.get_file().get_basename()
-	for tag in ["thumb", "thumbnail"]:
-		if stem == tag:
-			return false
-		for separator in [".", "-", "_"]:
-			if stem.begins_with(tag + separator) or stem.ends_with(separator + tag):
-				return false
-	return true
 
 # Godot 4.6's ZIPReader allocates the entire advertised uncompressed member
 # before read_file returns. Bound those sizes before any member is read.
