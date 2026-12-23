@@ -15,6 +15,11 @@ var _start_span := 0.0
 var _start_size := 1.0
 var _start_offset := Vector3.ZERO
 var _dragging := false
+var motion_delta := 1.0 / 90.0
+var motion_smoothing := 0.012
+var move_gain := 1.0
+var _hand_origin := Vector3.ZERO
+var _panel_origin := Vector3.ZERO
 
 func _ready() -> void:
 	for i in 2:
@@ -24,9 +29,7 @@ func _ready() -> void:
 		surface.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		surface.texture_repeat = false
 		face.material_override = surface
-		var quad := QuadMesh.new()
-		quad.size = Vector2.ONE
-		face.mesh = quad
+		face.mesh = ArrayMesh.new()
 		face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		face.visible = false
 		add_child(face)
@@ -76,10 +79,19 @@ func layout() -> void:
 	view.pan = view.pan.clamp(-limit, limit)
 	var origin := -artwork * (view.pan + Vector2(0.5, 0.5))
 	var bounds := Rect2(-window * 0.5, window)
+	var seam := 0.0
 	for i in _aspects.size():
 		var page := Rect2(origin, Vector2(artwork.y * _aspects[i], artwork.y))
 		origin.x += page.size.x + gutter
 		var cropped := page.intersection(bounds)
+		# Both halves use one exact local X coordinate at the spine. Avoid
+		# independent center/scale transforms and the resulting rounding gap.
+		if i == 0:
+			seam = minf(page.end.x, bounds.end.x)
+		elif gutter == 0.0 and cropped.has_area() and _surfaces[0].visible:
+			var end := cropped.end.x
+			cropped.position.x = seam
+			cropped.size.x = end - seam
 		var face := _surfaces[i]
 		var surface := face.material_override as StandardMaterial3D
 		face.visible = cropped.has_area()
@@ -87,14 +99,24 @@ func layout() -> void:
 		if not face.visible:
 			continue
 		var center := cropped.get_center()
-		face.position = Vector3(center.x, -center.y, 0)
-		face.scale = Vector3(cropped.size.x, cropped.size.y, 1)
+		var right := seam if i == 0 else cropped.end.x
+		_flat_rect(face.mesh, cropped.position.x, right, -cropped.position.y, -cropped.end.y)
 		var fraction := cropped.size / page.size
 		var offset := (cropped.position - page.position) / page.size
 		surface.uv1_scale = Vector3(fraction.x, fraction.y, 1)
 		surface.uv1_offset = Vector3(offset.x, offset.y, 0)
-		_errors[i].position = face.position + Vector3(0, 0, 0.002)
+		_errors[i].position = Vector3(center.x, -center.y, 0.002)
 		_errors[i].scale = Vector3.ONE * minf(cropped.size.x / 0.52, cropped.size.y / 0.18)
+
+static func _flat_rect(mesh: ArrayMesh, x0: float, x1: float, top: float, bottom: float) -> void:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(x0, top, 0), Vector3(x1, top, 0),
+		Vector3(x1, bottom, 0), Vector3(x0, bottom, 0)])
+	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+	mesh.clear_surfaces()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
 func place(head: Transform3D, restore_tilt := false) -> void:
 	_dragging = false
@@ -119,12 +141,31 @@ func grab(pose: Variant, head: Vector3) -> void:
 	else:
 		_move(pose, head)
 
+func _blend() -> float:
+	return 1.0 if motion_smoothing <= 0.0 else 1.0 - exp(-motion_delta / motion_smoothing)
+
+func slide_to(hand: Vector3, head: Vector3) -> void:
+	if not _dragging:
+		_hand_origin = hand
+		_panel_origin = global_position
+		_dragging = true
+		return
+	var target := _panel_origin + (hand - _hand_origin) * move_gain
+	var proposed := global_position.lerp(target, _blend())
+	var distance := proposed.distance_to(head)
+	if distance >= 0.45 and distance <= 6.0:
+		global_position = proposed
+		view.distance = distance
+
 func _move(pose: Transform3D, head: Vector3) -> void:
 	if not _dragging:
+		_hand_origin = pose.origin
 		_grab_offset = pose.affine_inverse() * global_transform
 		_dragging = true
 		return
-	var proposed := pose * _grab_offset
+	var desired := pose * _grab_offset
+	desired.origin += (pose.origin - _hand_origin) * (move_gain - 1.0)
+	var proposed := global_transform.interpolate_with(desired.orthonormalized(), _blend())
 	var distance := proposed.origin.distance_to(head)
 	if distance >= 0.45 and distance <= 6.0:
 		global_transform = proposed.orthonormalized()
@@ -146,12 +187,16 @@ func _resize(left: Vector3, right: Vector3, head: Vector3) -> void:
 	# too would push the comic away as it grows, cancelling much of the zoom.
 	var lateral := _start_offset.slide(global_basis.z)
 	var proposed := midpoint + _start_offset + lateral * (size / _start_size - 1.0)
+	var weight := _blend()
+	proposed = global_position.lerp(proposed, weight)
 	var distance := proposed.distance_to(head)
 	if distance >= 0.45 and distance <= 6.0:
 		global_position = proposed
 		view.distance = distance
-		view.size = size
-		layout()
+		var adjusted := lerpf(view.size, size, weight)
+		if absf(view.size - adjusted) > 0.0001:
+			view.size = adjusted
+			layout()
 
 func release() -> void:
 	_dragging = false
@@ -169,6 +214,8 @@ func adjust(action: String, amount: Variant, head: Vector3) -> void:
 			view.distance = clampf(ray.length() + amount, 0.45, 6.0)
 			global_position = head + ray.normalized() * view.distance
 		"rotate":
-			view.roll -= amount
+			view.roll = wrapf(view.roll - amount, -PI, PI)
 			_rotate_panel()
+	if action in ["rotate", "distance"]:
+		return
 	layout()

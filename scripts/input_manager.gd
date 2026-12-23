@@ -12,7 +12,7 @@ var _suppress := true
 enum Motion { WAIT, NEUTRAL, RESIZE, HORIZONTAL }
 var _motion := Motion.WAIT
 var _turn_after := 0
-enum Grab { NONE, RIGHT, LEFT, BOTH }
+enum Grab { NONE, RIGHT, LEFT, BOTH, SLIDE_R, SLIDE_L }
 var _grabbing := Grab.NONE
 var _left_start := Transform3D.IDENTITY
 var _modifier := false
@@ -40,7 +40,7 @@ func _grab(hands: Grab, pose: Variant) -> void:
 		_release()
 		_grabbing = hands
 	_motion = Motion.WAIT
-	command.emit("grab", pose)
+	command.emit("translate" if hands in [Grab.SLIDE_R, Grab.SLIDE_L] else "grab", pose)
 
 func _left_moved() -> bool:
 	# Ignore normal tremor while waiting for a left-grip shortcut. Once the
@@ -130,9 +130,15 @@ func poll(menu: bool, delta: float) -> void:
 		_grab(Grab.BOTH, [left_grip.global_position, grip.global_position])
 		return
 	if held.rg:
-		_grab(Grab.RIGHT, grip.global_transform)
+		if held.rt:
+			_grab(Grab.SLIDE_R, grip.global_position)
+		else:
+			_grab(Grab.RIGHT, grip.global_transform)
 		return
-	if held.lg and not _modifier and (_grabbing in [Grab.BOTH, Grab.LEFT] or _left_moved()):
+	if held.lg and held.rt and not _modifier:
+		_grab(Grab.SLIDE_L, left_grip.global_position)
+		return
+	if held.lg and not _modifier and (_grabbing in [Grab.BOTH, Grab.LEFT, Grab.SLIDE_L] or _left_moved()):
 		_grab(Grab.LEFT, left_grip.global_transform)
 		return
 	_release()

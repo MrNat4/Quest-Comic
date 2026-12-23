@@ -3,6 +3,7 @@ extends "res://scripts/ui/menu_surface.gd"
 signal command(action: String, value: Variant)
 
 const PageOptions = preload("res://scripts/ui/page_options.gd")
+const Display = preload("res://scripts/display_settings.gd")
 const Catalog = preload("res://scripts/ui/catalog.gd")
 const Keyboard = preload("res://scripts/ui/keyboard.gd")
 const Controls = preload("res://scripts/ui/reader_controls.gd")
@@ -261,6 +262,7 @@ func _draw() -> void:
 		"settings": title = "Settings"
 		"controls": title = "Controls"
 		"pages": title = "Page options"
+		"display": title = "Display and movement"
 		"comfort": title = "Reading comfort"
 		"storage": title = "Library storage"
 		"import": title = "Add comics"
@@ -283,6 +285,7 @@ func _draw() -> void:
 		"confirm": _draw_confirmation()
 		"page": _draw_selection()
 		"pages": PageOptions.draw(self)
+		"display": Display.draw(self)
 		"comfort": Controls.comfort(self)
 		"storage": _draw_storage()
 		"import": _draw_import()

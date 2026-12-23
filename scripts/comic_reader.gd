@@ -249,6 +249,8 @@ func change_view(action: String, value: Variant = null) -> void:
 		"fit_width", "fit_page":
 			renderer.view.fit(action == "fit_width")
 			renderer.layout()
+		"translate":
+			renderer.slide_to(value, _head.global_position)
 		"grab":
 			renderer.grab(value, _head.global_position)
 		"release":

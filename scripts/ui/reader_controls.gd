@@ -82,7 +82,7 @@ static func settings(ui) -> void:
 	ui.line(Rect2(42, 522, 1516, 65), "JSON backups use Exchange/quest-comic.json. Copy this file off the headset for safekeeping.", 29, ui.PAPER)
 	ui.button(Rect2(42, 614, 750, 93), "Export JSON", "confirm_export", null, false, false, not ui.state.busy)
 	ui.button(Rect2(806, 614, 752, 93), "Import JSON", "confirm_restore", null, false, false, not ui.state.busy)
-	ui.line(Rect2(42, 757, 1516, 65), "Use the reading menu to change settings for an existing comic.", 29, ui.QUIET)
+	ui.button(Rect2(42, 735, 1516, 93), "Display and movement", "screen", "display")
 	ui.button(Rect2(42, 856, 496, 107), "Library storage", "screen", "storage")
 	ui.button(Rect2(552, 856, 496, 107), "Reading comfort", "screen", "comfort")
 	ui.button(Rect2(1062, 856, 496, 107), "Controls reference", "screen", "controls")
@@ -126,7 +126,7 @@ static func controls(ui) -> void:
 		["Right stick", "Flick sideways to turn. Up or down changes size."],
 		["Left stick", "Pan horizontally or vertically"],
 		["Left  /  right stick click", "Recenter  /  reset zoom and pan"],
-		["Either grip", "Hold to move and rotate the comic"],
+		["Either grip", "Hold to move and rotate. Add right trigger for movement only."],
 		["Both grips", "Spread hands apart to enlarge. Bring together to shrink."],
 		["Left grip + right stick", "Up or down for distance. Sideways to rotate."],
 		["Left trigger + right stick", "Up or down to zoom"],

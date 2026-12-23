@@ -1,10 +1,11 @@
 extends RefCounted
 ## All disk data, including backups from outside the app, crosses this boundary.
+const Display = preload("res://scripts/display_settings.gd")
 const Notice = preload("res://scripts/notifications.gd")
 const MODES := ["single", "double", "auto"]
 const DEFAULTS := {
 	"sort": "opened", "default_mode": "single", "default_rtl": false,
-	"default_cover": false, "default_gap": 0.01, "cache_mib": 64
+	"default_cover": false, "default_gap": 0.0, "cache_mib": 64
 }
 
 static func book(id: String, title: String, count: int, prefs: Dictionary) -> Dictionary:
@@ -93,7 +94,7 @@ static func valid(section: String, data: Variant) -> bool:
 	match section:
 		"prefs":
 			return (
-				Notice.valid(data) and _integer(data.get("cache_mib", 64), 16, 256)
+				Display.valid(data) and Notice.valid(data) and _integer(data.get("cache_mib", 64), 16, 256)
 				and int(data.get("cache_mib", 64)) in [16, 32, 64, 128, 256]
 				and data.get("sort") in ["title", "opened", "imported", "progress"]
 				and data.get("default_mode") in MODES and data.get("default_rtl") is bool

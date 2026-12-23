@@ -1,5 +1,6 @@
 extends Node3D
 
+const Display = preload("res://scripts/display_settings.gd")
 const XR = preload("res://scripts/xr_manager.gd")
 const Inputs = preload("res://scripts/input_manager.gd")
 const Backdrop = preload("res://scripts/environment_manager.gd")
@@ -58,6 +59,7 @@ func _ready() -> void:
 	previews.schedule(store.prefs.cache_mib)
 	add_child(reader)
 	reader.setup(library, head, self)
+	Display.apply(get_viewport(), reader.renderer, store.prefs)
 	reader.renderer.set_preferred_tilt(float(store.prefs.get("tilt_deg", 0)))
 	annotations.setup(store, reader)
 	add_child(menu)
@@ -98,7 +100,8 @@ func _process(delta: float) -> void:
 	if xr.has_pose():
 		_awaiting_tracking = false
 		if not _restoring:
-			inputs.poll(menu.visible, minf(delta, 0.05))
+			reader.renderer.motion_delta = minf(delta, 0.05)
+			inputs.poll(menu.visible, reader.renderer.motion_delta)
 	elif not _awaiting_tracking:
 		_awaiting_tracking = true
 		inputs.suspend()
@@ -190,7 +193,7 @@ func _command(action: String, value: Variant = null) -> void:
 		"fit_width", "fit_page", "reset_view", "recenter":
 			_hide()
 			reader.change_view(action)
-		"grab", "release", "pan", "zoom", "distance", "size", "rotate":
+		"grab", "translate", "release", "pan", "zoom", "distance", "size", "rotate":
 			reader.change_view(action, value)
 		"toggle_bookmark", "save_entry", "delete_entry":
 			_annotate(action, value)
@@ -206,6 +209,7 @@ func _command(action: String, value: Variant = null) -> void:
 		"prefs":
 			store.prefs.merge(value, true)
 			store.changed("prefs")
+			Display.apply(get_viewport(), reader.renderer, store.prefs)
 			if value.has("tilt_deg"):
 				reader.renderer.set_preferred_tilt(float(store.prefs.tilt_deg))
 			if value.has("cache_mib"):
