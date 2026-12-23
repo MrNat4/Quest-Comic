@@ -10,7 +10,7 @@ func open(path: String) -> String:
 	close()
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
-		return "Cannot open the comic file."
+		return "Comic unavailable. Refresh or reselect its source."
 	var sizes := PackedInt32Array()
 	var problem := _check_directory(file, sizes)
 	file.close()
