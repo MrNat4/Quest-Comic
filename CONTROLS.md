@@ -13,7 +13,8 @@
 | Left stick | Pan across zoomed artwork or a page taller than the viewing window |
 | Left stick click | Recenter at the current viewing angle and saved distance |
 | Right stick click | Fit the complete page or spread and reset pan and zoom |
-| Hold right grip | Move and rotate the book with the controller. Release to leave it in place |
+| Hold either grip | Move and rotate the book with that controller. Release to leave it in place |
+| Hold both grips | Spread your hands to enlarge the book or bring them together to shrink it |
 | Left grip + right stick up or down | Move farther away or closer |
 | Left grip + right stick left or right | Rotate counterclockwise or clockwise |
 | Left trigger + right stick up or down | Zoom into or out of the artwork within the panel |
@@ -23,6 +24,14 @@
 | Left grip + Y | Open the master index |
 
 Press the modifier first. Center the stick between gestures. A horizontal flick must pass 72% travel and return below 25% to rearm. Moving vertically to resize locks out turning for that stroke. A and X always follow the book's logical order. Right-to-left mode reverses spread placement and horizontal flick direction.
+
+## Position and comfort
+
+- For a left-grip shortcut, hold your left hand steady while pressing the button or moving the right stick. Left-handed repositioning begins after about 2 cm of movement or 4° of rotation. Using a shortcut reserves the squeeze until you release the left grip.
+- To resize, hold both grips and move your hands around the point you want to keep in place. The midpoint between the hands projects onto the page and follows your hands as you move. Release one grip to continue positioning with the other. Physical resizing preserves the page proportions and your current zoom.
+- For reclining or lying down, look toward the desired reading position and click the left stick. Recenter uses the full head orientation. Turning your head afterwards leaves the book in place.
+- In **Settings → Reading comfort**, set the preferred tilt from 0° to 45°. At 0° the page faces you directly. Increase the angle to bring the lower edge closer. Recenter and Reset view both honor your preference. Each comic remembers its additional grip rotation separately.
+- **Reading comfort** also controls the temporary page numbers. Move them higher or lower, adjust size, color, opacity, font style and duration, or turn them off. Warnings and bookmark confirmations stay visible. **Reset reading comfort** restores the default tilt and page indicators for every comic.
 
 ## Menus
 
@@ -44,5 +53,3 @@ Choose **Right to left** for manga. Page numbers and annotations always refer to
 - Select the title or body to type. Use **Caps**, **#+=**, **Space**, **Backspace**, **Left**, **Right**, **Earlier** and **Later** as needed. **Save** commits the entry. **B** discards the draft. Bookmark descriptions and custom titles are optional.
 - Open **Comic bookmarks**, **Comic notes** or **Master index**. Use the filters or search, then select an entry to read its page. **Edit** changes text and **Delete** requests confirmation.
 - Choose **Back to previous reading position** in the reader or index to retrace jumps. The return stack lasts for the current session.
-
-For reclining or lying down, look toward the desired reading position and click the left stick. Recenter uses the full head orientation. Turning your head afterwards leaves the book in place.

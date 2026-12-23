@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Notice = preload("res://scripts/notifications.gd")
 const SLIDER := Rect2(42, 221, 1128, 84)
 const TRACK_START := 74.0
 const TRACK_END := 1138.0
@@ -63,8 +64,9 @@ static func reader(ui) -> void:
 	ui.button(Rect2(1188, 655, 370, 83), "Comic notes", "comic_entries", "note")
 	ui.button(Rect2(42, 752, 555, 83), "Master index", "all_entries", "")
 	ui.button(Rect2(611, 752, 947, 83), "Back to previous reading position", "history", null, false, false, ui.state.history)
-	ui.button(Rect2(42, 849, 750, 83), "Settings", "screen", "settings")
-	ui.button(Rect2(806, 849, 752, 83), "Controls", "screen", "controls")
+	ui.button(Rect2(42, 849, 496, 83), "Page options", "screen", "pages", false, false, available)
+	ui.button(Rect2(552, 849, 496, 83), "Settings", "screen", "settings")
+	ui.button(Rect2(1062, 849, 496, 83), "Controls", "screen", "controls")
 	var help := "Drag the slider, then choose Go to page."
 	if book.mode != "single":
 		help = "Offset moves the pair by one page. Reset alignment clears all offsets for this comic."
@@ -81,7 +83,41 @@ static func settings(ui) -> void:
 	ui.button(Rect2(42, 614, 750, 93), "Export JSON", "confirm_export", null, false, false, not ui.state.busy)
 	ui.button(Rect2(806, 614, 752, 93), "Import JSON", "confirm_restore", null, false, false, not ui.state.busy)
 	ui.line(Rect2(42, 757, 1516, 65), "Use the reading menu to change settings for an existing comic.", 29, ui.QUIET)
-	ui.button(Rect2(42, 856, 1516, 107), "Controls reference", "screen", "controls")
+	ui.button(Rect2(42, 856, 496, 107), "Library storage", "screen", "storage")
+	ui.button(Rect2(552, 856, 496, 107), "Reading comfort", "screen", "comfort")
+	ui.button(Rect2(1062, 856, 496, 107), "Controls reference", "screen", "controls")
+
+static func _step(ui, y: int, name: String, key: String, format: String) -> void:
+	var limits: Array = Notice.LIMITS[key]
+	var value := int(ui.state.prefs.get(key, Notice.DEFAULTS[key]))
+	var lower := maxi(limits[0], value - limits[2])
+	var upper := mini(limits[1], value + limits[2])
+	var label := format % (value / 10.0 if key == "badge_duration" else value)
+	ui.line(Rect2(42, y, 585, 83), name, 31, ui.MINT)
+	ui.button(Rect2(645, y, 199, 83), "−", "prefs", {key: lower}, false, false, lower < value)
+	ui.line(Rect2(858, y, 487, 83), label, 31, ui.PAPER, true)
+	ui.button(Rect2(1359, y, 199, 83), "+", "prefs", {key: upper}, false, false, upper > value)
+
+static func _choices(ui, y: int, name: String, key: String, options: Array) -> void:
+	var selected: String = ui.state.prefs.get(key, Notice.DEFAULTS[key])
+	var width := 927.0 / options.size()
+	ui.line(Rect2(42, y, 585, 83), name, 31, ui.MINT)
+	for i in options.size():
+		ui.button(Rect2(645 + i * width, y, width - 14, 83), options[i], "prefs", {key: options[i]}, options[i] == selected)
+
+static func comfort(ui) -> void:
+	var show: bool = ui.state.prefs.get("show_page_numbers", true)
+	_step(ui, 128, "Reading tilt · lower edge closer", "tilt_deg", "%d°")
+	ui.line(Rect2(42, 227, 585, 83), "Page numbers", 31, ui.MINT)
+	ui.button(Rect2(645, 227, 199, 83), "On" if show else "Off", "prefs", {"show_page_numbers": not show}, show)
+	ui.line(Rect2(871, 227, 687, 83), "Warnings stay visible.", 29, ui.QUIET)
+	_step(ui, 326, "Position below center", "badge_angle", "%d°")
+	_step(ui, 425, "Text size", "badge_size", "%d%%")
+	_step(ui, 524, "Opacity", "badge_alpha", "%d%%")
+	_step(ui, 623, "Duration", "badge_duration", "%.1f seconds")
+	_choices(ui, 722, "Text color", "badge_color", Notice.COLORS.keys())
+	_choices(ui, 821, "Font style", "badge_font", Notice.FONTS)
+	ui.button(Rect2(42, 920, 1516, 83), "Reset reading comfort", "prefs", Notice.DEFAULTS)
 
 static func controls(ui) -> void:
 	var rows := [
@@ -90,7 +126,8 @@ static func controls(ui) -> void:
 		["Right stick", "Flick sideways to turn. Up or down changes size."],
 		["Left stick", "Pan horizontally or vertically"],
 		["Left  /  right stick click", "Recenter  /  reset zoom and pan"],
-		["Right grip", "Hold to move and rotate the comic"],
+		["Either grip", "Hold to move and rotate the comic"],
+		["Both grips", "Spread hands apart to enlarge. Bring together to shrink."],
 		["Left grip + right stick", "Up or down for distance. Sideways to rotate."],
 		["Left trigger + right stick", "Up or down to zoom"],
 		["Left grip + A  /  X", "Toggle bookmark  /  comic bookmarks"],
@@ -99,8 +136,8 @@ static func controls(ui) -> void:
 		["B in menus", "Go back or return to reading"]
 	]
 	for i in rows.size():
-		var y := 122 + i * 76
+		var y := 122 + i * 70
 		if i % 2 == 0:
-			ui.tile(Rect2(42, y, 1516, 73), ui.PANEL)
-		ui.line(Rect2(64, y, 513, 73), rows[i][0], 31, ui.MINT)
-		ui.line(Rect2(596, y, 938, 73), rows[i][1], 30)
+			ui.tile(Rect2(42, y, 1516, 67), ui.PANEL)
+		ui.line(Rect2(64, y, 513, 67), rows[i][0], 31, ui.MINT)
+		ui.line(Rect2(596, y, 938, 67), rows[i][1], 30)
