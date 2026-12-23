@@ -1,0 +1,7 @@
+[config]
+name="QuestComic"
+binary_type="local"
+binary="QuestComic.aar"
+
+[dependencies]
+local=[]

@@ -1,0 +1,24 @@
+# Godot imports, generated Android template and build products
+.godot/
+android/build/
+android/.build_version
+android/plugins/*.aar
+.gradle/
+.idea/
+**/build/
+**/local.properties
+*.iml
+*.apk
+*.aab
+*.idsig
+*.apks
+*.keystore
+*.jks
+*.p12
+*.pem
+*.env
+export_credentials.cfg
+.DS_Store
+Thumbs.db
+*.cbz
+*.zip

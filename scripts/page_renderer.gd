@@ -1,0 +1,135 @@
+extends Node3D
+
+const ViewState = preload("res://scripts/view_state.gd")
+const MAX_WIDTH := 1.7
+
+var view := ViewState.new()
+var gap := 0.0
+var _surfaces: Array[MeshInstance3D] = []
+var _errors: Array[Label3D] = []
+var _aspects: Array[float] = []
+var _frame := Basis.IDENTITY
+var _grab_offset := Transform3D.IDENTITY
+var _dragging := false
+
+func _ready() -> void:
+	for i in 2:
+		var face := MeshInstance3D.new()
+		var surface := StandardMaterial3D.new()
+		surface.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		surface.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		surface.texture_repeat = false
+		face.material_override = surface
+		var quad := QuadMesh.new()
+		quad.size = Vector2.ONE
+		face.mesh = quad
+		face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		face.visible = false
+		add_child(face)
+		_surfaces.append(face)
+		var message := Label3D.new()
+		message.font_size = 42
+		message.pixel_size = 0.001
+		message.text = "Unreadable page\nUse A or X to turn"
+		message.shaded = false
+		message.visible = false
+		add_child(message)
+		_errors.append(message)
+
+func display(textures: Array, new_gap: float) -> void:
+	gap = new_gap
+	_aspects.clear()
+	for i in 2:
+		var surface := _surfaces[i].material_override as StandardMaterial3D
+		surface.albedo_texture = null
+		_surfaces[i].visible = false
+		_errors[i].visible = false
+		if i < textures.size():
+			var texture: Texture2D = textures[i]
+			surface.albedo_texture = texture
+			surface.albedo_color = Color.WHITE if texture else Color("211d28")
+			_aspects.append(float(texture.get_width()) / texture.get_height() if texture else 0.7)
+	layout()
+
+# Clip both rectangles against the same window. Zooming across a seam never
+# scales either page differently, and texture coordinates never wrap.
+func layout() -> void:
+	if _aspects.is_empty():
+		return
+	view.constrain()
+	var ratio := _aspects[0]
+	var gutter := 0.0
+	if _aspects.size() == 2:
+		ratio += _aspects[1]
+		gutter = gap
+	var width := MAX_WIDTH * view.size
+	var height := (width - gutter) / ratio
+	if not view.fit_width:
+		height = minf(view.size, height)
+	var window := Vector2(height * ratio + gutter, minf(height, view.size))
+	var artwork := Vector2(height * ratio * view.zoom + gutter, height * view.zoom)
+	var limit := (Vector2.ONE - window / artwork) * 0.5
+	view.pan = view.pan.clamp(-limit, limit)
+	var origin := -artwork * (view.pan + Vector2(0.5, 0.5))
+	var bounds := Rect2(-window * 0.5, window)
+	for i in _aspects.size():
+		var page := Rect2(origin, Vector2(artwork.y * _aspects[i], artwork.y))
+		origin.x += page.size.x + gutter
+		var cropped := page.intersection(bounds)
+		var face := _surfaces[i]
+		var surface := face.material_override as StandardMaterial3D
+		face.visible = cropped.has_area()
+		_errors[i].visible = face.visible and surface.albedo_texture == null
+		if not face.visible:
+			continue
+		var center := cropped.get_center()
+		face.position = Vector3(center.x, -center.y, 0)
+		face.scale = Vector3(cropped.size.x, cropped.size.y, 1)
+		var fraction := cropped.size / page.size
+		var offset := (cropped.position - page.position) / page.size
+		surface.uv1_scale = Vector3(fraction.x, fraction.y, 1)
+		surface.uv1_offset = Vector3(offset.x, offset.y, 0)
+		_errors[i].position = face.position + Vector3(0, 0, 0.002)
+		_errors[i].scale = Vector3.ONE * minf(cropped.size.x / 0.52, cropped.size.y / 0.18)
+
+func place(head: Transform3D, restore_tilt := false) -> void:
+	_dragging = false
+	_frame = head.basis.orthonormalized()
+	if not restore_tilt:
+		view.tilt = Quaternion.IDENTITY
+	global_position = head.origin - _frame.z * view.distance
+	_rotate_panel()
+
+func _rotate_panel() -> void:
+	global_basis = _frame * Basis(view.tilt) * Basis(Vector3.BACK, view.roll)
+
+func grab(pose: Transform3D, head: Vector3) -> void:
+	if not _dragging:
+		_grab_offset = pose.affine_inverse() * global_transform
+		_dragging = true
+	var proposed := pose * _grab_offset
+	var distance := proposed.origin.distance_to(head)
+	if distance >= 0.45 and distance <= 6.0:
+		global_transform = proposed.orthonormalized()
+		view.distance = distance
+		view.tilt = (_frame.inverse() * global_basis * Basis(Vector3.BACK, -view.roll)).get_rotation_quaternion()
+
+func release() -> void:
+	_dragging = false
+
+func adjust(action: String, amount: Variant, head: Vector3) -> void:
+	match action:
+		"pan":
+			view.pan += Vector2(amount.x, -amount.y) * 0.42 / view.zoom
+		"size":
+			view.size *= exp(amount * 0.58)
+		"zoom":
+			view.zoom *= exp(amount)
+		"distance":
+			var ray := global_position - head
+			view.distance = clampf(ray.length() + amount, 0.45, 6.0)
+			global_position = head + ray.normalized() * view.distance
+		"rotate":
+			view.roll -= amount
+			_rotate_panel()
+	layout()

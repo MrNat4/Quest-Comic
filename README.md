@@ -1,0 +1,70 @@
+# Quest Comic
+
+An offline, standalone CBZ reader for **Meta Quest 3**, written for **Godot 4.6.3 Standard** and OpenXR. The Android application ID is `com.mrnat.questcomic`. It has its own library and can coexist with Quest Photo.
+
+**Source delivery.** The code has undergone static review only. Compilation, installation, headset behavior and performance still need local validation.
+
+[Local build and USB import](BUILD.md) · [Controls and reading tips](CONTROLS.md) · [Manual headset checks](MANUAL_TESTING.md)
+
+## First book
+
+1. Follow [BUILD.md](BUILD.md) to install the Android template, generate the storage plugin AAR locally and export the Quest 3 preset.
+2. In the floating library, point either controller at **Import comics** and pull the trigger. Choose one or more local CBZ files. If the Quest picker is unavailable, copy them to `Android/data/com.mrnat.questcomic/files/Import/` on the headset and select **Scan Import folder**.
+3. Select a cover or title. **A** advances, **X** goes back, **B** opens the reading menu and **Y** opens the library. To read while reclining, look where you want the page and click the left stick.
+4. Choose **Continue reading** after restarting. The library has title search, recent items, four sort orders and a combined bookmark and notes index.
+
+The app requests neither network access nor broad storage access. It copies each archive to private storage, identifies it by a SHA-256 digest of the original bytes and caches the first readable cover. Removing a comic after confirmation deletes only its private CBZ. Progress and annotations remain available for reassociation. Reimporting a renamed copy works. Repacking or editing the archive changes the identifier.
+
+## Reading
+
+The book stays where you place it against a black background. Pages use unlit surfaces, mipmaps and anisotropic filtering. Each page keeps its own aspect ratio. Start with single pages, choose consecutive pairs or enable automatic layout for landscape artwork. **Cover alone**, a 0–150 mm gutter, reading direction and section-specific pairing adjustments are per book. Settings also lets you choose defaults for new imports.
+
+Automatic layout learns which pages are wider than tall as they are decoded. A wide page opens by itself. Jumping into unexplored sections can cause nearby pairings to change when a previously unseen wide page is encountered. Every page still has its original sorted index. The reader keeps the old surface visible until the next page or pair is ready. An unreadable image gets a labeled slot you can turn past.
+
+Bookmark either side of a spread, or add multiple text notes to a page. In the master index, filter by type and comic, search titles and text, or sort by comic, page and dates. Selecting an entry opens its page. **Back to previous reading position** retraces index jumps during the session, including jumps across books. Removed books retain editable entries.
+
+## Data and backups
+
+| Location | Contents |
+| --- | --- |
+| `user://books/` | Private CBZ copies named by digest and one temporary import |
+| `user://books.json` | Book metadata, progress, completion, layout, known landscape pages, view and timestamps |
+| `user://entries.json` | Notes and bookmarks with persistent IDs, archive page indices and original filenames |
+| `user://prefs.json` | Global defaults and library order |
+| `user://thumbs/` | Replaceable cover and bookmark PNGs |
+| App external files folder, `Exchange/quest-comic.json` | User-initiated JSON backup of progress and entries |
+
+Page indices in storage start at zero. The interface counts from one. Progress uses the furthest page displayed, including the second page of a spread. Reaching the end marks the book complete. The app restores size, distance, orientation, zoom, fit and pan relative to the opening view. Physical room coordinates and the session's return history are transient.
+
+The versioned JSON files use temporary writes, replacement by rename and previous-copy recovery. The app queues a save on a page change and flushes on pause, loss of focus or exit. A sudden power loss can still lose the latest pending change. Reimport a file if an interruption occurred after the private copy was saved but before the library recorded it.
+
+Use **Settings → Export JSON** and copy the file off the headset. Importing a backup replaces matching book progress, merges entries by ID and modification date, and preserves unrelated records. Keep original CBZs separately. Backups exclude source files, global defaults and thumbnail pixels. A missing bookmark thumbnail falls back to the cover until you revisit the page. See [backup instructions](BUILD.md#back-up-and-restore) before uninstalling or clearing app data. Android updates should use the same package and key.
+
+## Supported input and limits
+
+- Single-volume ZIP32 CBZ archives under 4 GiB. Stored and deflated members are supported. ZIP64, encrypted pages and split archives are unsupported. A directory may contain up to 20,000 entries, 8 MiB of central records and 4,096 bytes per filename.
+- JPG/JPEG, PNG, static WebP and Godot-compatible BMP. Natural case-insensitive sorting uses the entire path. Nested folders work. Hidden/system entries, common thumbnail names and metadata are filtered. Exact duplicate ZIP paths use the first entry.
+- Each page is limited to 32 MiB of image file data after ZIP decompression, 16,777,216 pixels and 8,192 pixels per side. Out-of-budget or damaged pages remain navigable as error slots. A book with no readable image is skipped.
+- File selection and multi-select depend on the installed Android picker. Transfers can be cancelled between chunks or pages. A blocked provider or a decode already in progress must finish first.
+- The in-app keyboard provides Latin letters, numbers and punctuation. Titles and searches allow 120 characters. Note bodies and bookmark descriptions allow 4,000. A JSON file is limited to 32 MiB.
+
+## Source map and memory
+
+`scenes/main.tscn` supplies the tracking origin, camera and controller poses. `scripts/main.gd` connects the following components.
+
+| Responsibility | Scripts under `scripts/` |
+| --- | --- |
+| XR lifecycle and input commands | `xr_manager.gd`, `input_manager.gd` |
+| World, unlit page geometry and saved view | `environment_manager.gd`, `page_renderer.gd`, `view_state.gd` |
+| Archive interface, CBZ preflight and image decoding | `comic_archive.gd`, `cbz_archive.gd`, `image_decoder.gd` |
+| Async loading and page navigation | `page_cache.gd`, `comic_reader.gd`, `spread_manager.gd` |
+| Library and imports | `library_manager.gd`, `import_manager.gd`, `import_task.gd`, Java bridge under `native/` |
+| Annotations and return stack | `annotation_manager.gd`, `navigation_history.gd` |
+| Storage and backup schema | `persistence_manager.gd`, `reader_schema.gd` |
+| Floating viewport, pointer handling and menu screens | `menu_manager.gd`, `ui/` |
+
+A serial page worker owns the open archive during a job. It reads individual members with Godot ZIPReader. The cache gives priority to the visible spread and considers up to four adjacent pages. Obsolete results are discarded before GPU upload. A separate import worker decodes one cover at a time. Scene changes and texture creation stay on the main thread.
+
+The image budget reserves 176 MiB for cached mipmapped pages and small previews, 176 MiB for an outgoing spread, 96 MiB for upload staging, and 256 MiB each for page and import decoding including temporary buffers. This 960 MiB planning budget excludes engine and driver overhead, archive directories, saved records and the menu. The menu uses a 1600 × 1120 viewport and up to 20 cached thumbnails. Actual memory use and frame timing require headset measurement.
+
+The Touch action map and CPU image decoder are adapted from [Quest Photo](https://github.com/MrNat4/Quest-Photo), along with its OpenXR, controller-grab and view-state patterns. This project has no runtime dependency on that repository.

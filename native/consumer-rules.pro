@@ -1,0 +1,1 @@
+-keep class com.mrnat.questcomic.importer.QuestComic { *; }

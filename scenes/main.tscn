@@ -1,0 +1,24 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+
+[node name="QuestComic" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="Origin" type="XROrigin3D" parent="."]
+
+[node name="Head" type="XRCamera3D" parent="Origin"]
+near = 0.04
+far = 32.0
+
+[node name="Left" type="XRController3D" parent="Origin"]
+tracker = &"left_hand"
+pose = &"aim"
+
+[node name="Right" type="XRController3D" parent="Origin"]
+tracker = &"right_hand"
+pose = &"aim"
+
+[node name="Grip" type="XRController3D" parent="Origin"]
+tracker = &"right_hand"
+pose = &"grip"
