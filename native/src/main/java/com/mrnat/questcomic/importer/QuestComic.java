@@ -2,39 +2,34 @@ package com.mrnat.questcomic.importer;
 
 import android.app.Activity;
 import android.content.ClipData;
-import android.content.ContentResolver;
 import android.content.Intent;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.SystemClock;
-import android.provider.OpenableColumns;
+import android.provider.DocumentsContract;
 
 import org.godotengine.godot.Godot;
 import org.godotengine.godot.plugin.GodotPlugin;
 import org.godotengine.godot.plugin.UsedByGodot;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 
-/**
- * One batch at a time. The UI thread owns picker requests. The I/O worker
- * owns the queue. Godot acknowledges each file after validating it, so at
- * most one private staging file exists even for a large multiple selection.
- */
+/** One worker owns the queue and waits for Godot to acknowledge each item.
+ * The only write target is the fixed app-private staging file, after consent. */
 public final class QuestComic extends GodotPlugin {
     private static final long MAX_BYTES = (1L << 32) - 1;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -43,9 +38,11 @@ public final class QuestComic extends GodotPlugin {
     private volatile boolean destroyed;
     private int request = 0x4300;
     private int waiting = -1;
-    private final List<Uri> sources = new ArrayList<>();
+    private LocalSources sources;
     private int index;
-    private volatile File stage;
+    private String mode;
+    private File stage;
+    private String expectedId;
 
     public QuestComic(Godot godot) { super(godot); }
 
@@ -57,19 +54,32 @@ public final class QuestComic extends GodotPlugin {
     }
 
     @UsedByGodot public String import_status() { return status; }
+    @UsedByGodot public String library_folders() { return LocalSources.folders(getContext()); }
 
-    @UsedByGodot public void begin_import(String privatePath, boolean scan, boolean multiple) {
+    @UsedByGodot public void forget_folder(String uri) {
         status = "";
-        if (destroyed) {
-            end("Storage is unavailable.");
-            return;
-        }
+        enqueue(() -> {
+            new LocalSources(getContext(), () -> false).forget(uri);
+            end("Access released. Existing reading records kept.");
+        });
+    }
+
+    @UsedByGodot public void begin_import(String privatePath, String operation) {
+        status = "";
+        if (destroyed) { end("Storage unavailable."); return; }
         cancelled = false;
+        mode = operation;
         stage = new File(privatePath);
-        if (scan) {
-            enqueue(this::scanFolder);
+        index = 0;
+        sources = new LocalSources(getContext(), () -> cancelled);
+        if ("scan".equals(mode) || "refresh".equals(mode)) {
+            enqueue(() -> {
+                if ("refresh".equals(mode)) sources.refresh();
+                sources.manual(getContext().getExternalFilesDir("Import"), 0);
+                next();
+            });
         } else {
-            runOnHostThread(() -> choose(multiple));
+            runOnHostThread(this::choose);
         }
     }
 
@@ -86,7 +96,15 @@ public final class QuestComic extends GodotPlugin {
 
     @UsedByGodot public void next_import() {
         status = "";
-        enqueue(this::copyNext);
+        enqueue(this::next);
+    }
+
+    @UsedByGodot public void copy_confirmed() {
+        status = "";
+        enqueue(() -> {
+            if (cancelled || expectedId == null) { next(); return; }
+            describe(sources.books.get(index - 1), true);
+        });
     }
 
     @Override public void onMainDestroy() {
@@ -97,36 +115,38 @@ public final class QuestComic extends GodotPlugin {
 
     private void enqueue(Runnable operation) {
         try {
-            worker.execute(operation);
+            worker.execute(() -> {
+                try { operation.run(); }
+                catch (RuntimeException e) { end("Storage access failed. Reselect the folder."); }
+            });
         } catch (RejectedExecutionException duringShutdown) {
             end("Storage is unavailable.");
         }
     }
 
-    private void choose(boolean multiple) {
+    private void choose() {
         Activity activity = getActivity();
-        if (cancelled || destroyed) {
-            end("Selection cancelled.");
-            return;
+        if (cancelled || destroyed) { end("Selection cancelled."); return; }
+        if (activity == null) { end(LocalSources.PICKER_HELP); return; }
+        boolean tree = "folder".equals(mode);
+        Intent intent = new Intent(tree ? Intent.ACTION_OPEN_DOCUMENT_TREE : Intent.ACTION_OPEN_DOCUMENT)
+                .addFlags(LocalSources.READ | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                .putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+        if (tree) {
+            intent.addFlags(Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+                    .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(
+                            "com.android.externalstorage.documents", "primary:Comics"));
+        } else {
+            intent.addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, "multiple".equals(mode));
         }
-        if (activity == null) {
-            end("Picker unavailable. Use the Import folder.");
-            return;
-        }
-        // Providers classify CBZ as ZIP, comic, or arbitrary binary data.
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                .setType("*/*")
-                .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
         if (++request > 0x4fff) request = 0x4300;
         waiting = request;
         try {
             activity.startActivityForResult(intent, waiting);
         } catch (RuntimeException unavailable) {
             waiting = -1;
-            end("Picker unavailable. Use the Import folder.");
+            end(LocalSources.PICKER_HELP);
         }
     }
 
@@ -134,139 +154,106 @@ public final class QuestComic extends GodotPlugin {
         if (requestCode != waiting || waiting == -1 || destroyed) return;
         waiting = -1;
         if (cancelled || resultCode != Activity.RESULT_OK || data == null) {
-            end("Selection cancelled.");
+            end("Selection cancelled. If no picker appeared use Scan Import.");
             return;
         }
-        ArrayList<Uri> selected = new ArrayList<>();
+        List<Uri> selected = new ArrayList<>();
         ClipData clip = data.getClipData();
         if (clip != null) {
-            for (int i = 0; i < clip.getItemCount(); ++i) {
-                selected.add(clip.getItemAt(i).getUri());
-            }
-        } else {
-            selected.add(data.getData());
-        }
-        // Reserve file: URIs for files enumerated by our own folder scan.
+            for (int i = 0; i < clip.getItemCount(); ++i) selected.add(clip.getItemAt(i).getUri());
+        } else selected.add(data.getData());
         selected.removeIf(uri -> uri == null || !"content".equals(uri.getScheme()));
-        if (selected.isEmpty()) {
-            end("No readable selection. Use the Import folder.");
-            return;
-        }
+        if (selected.isEmpty()) { end(LocalSources.PICKER_HELP); return; }
         enqueue(() -> {
-            sources.clear();
-            sources.addAll(selected);
-            index = 0;
-            copyNext();
+            if ("folder".equals(mode)) sources.tree(selected.get(0), true);
+            else sources.files(selected, "offline".equals(mode));
+            next();
         });
     }
 
-    private void scanFolder() {
-        try {
-            File folder = getContext().getExternalFilesDir("Import");
-            File[] files = folder == null ? null : folder.listFiles(file ->
-                    file.isFile() && !file.isHidden() && isComic(file.getName()));
-            if (files == null || files.length == 0) {
-                end(files == null ? "Import folder unavailable." : "No CBZ files in Import.");
-                return;
-            }
-            Arrays.sort(files);
-            sources.clear();
-            for (File file : files) sources.add(Uri.fromFile(file));
-            index = 0;
-            copyNext();
-        } catch (SecurityException denied) {
-            end("Cannot access the Import folder.");
-        }
-    }
-
-    private static boolean isComic(String name) {
-        return name != null && name.toLowerCase(Locale.ROOT).endsWith(".cbz");
-    }
-
-    private void copyNext() {
-        if (cancelled || index >= sources.size()) {
-            sources.clear();
-            end("");
+    private void next() {
+        expectedId = null;
+        if (cancelled || index >= sources.books.size()) {
+            String message = sources.books.isEmpty() ? "No supported comics found." : "";
+            if (sources.unavailable > 0) message += " Some paths unavailable. Reselect the folder.";
+            if (sources.unsupported > 0) message += " Unsupported selections (including RAR) skipped.";
+            if (sources.temporary) message += " Temporary access. Reselect after restart.";
+            sources = null;
+            end(message.trim());
             return;
         }
-        Uri uri = sources.get(index++);
-        String item = index + "/" + sources.size();
-        String name = "File " + item;
+        describe(sources.books.get(index++), false);
+    }
+
+    private void describe(LocalSources.Book book, boolean copying) {
+        String item = index + "/" + sources.books.size();
         try {
-            ContentResolver resolver = getContext().getContentResolver();
-            File manual = "file".equals(uri.getScheme()) ? new File(uri.getPath()) : null;
-            long expected = -1;
-            if (manual != null) {
-                name = manual.getName();
-                expected = manual.length();
-            } else {
-                String[] columns = {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
-                try (Cursor c = resolver.query(uri, columns, null, null, null)) {
-                    if (c != null && c.moveToFirst()) {
-                        int label = c.getColumnIndex(columns[0]);
-                        int size = c.getColumnIndex(columns[1]);
-                        if (label != -1 && !c.isNull(label)) name = c.getString(label);
-                        if (size != -1 && !c.isNull(size)) expected = c.getLong(size);
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            JSONArray names = new JSONArray(), paths = new JSONArray();
+            long total = 0;
+            long nextUpdate = 0;
+            byte[] buffer = new byte[128 * 1024];
+            boolean album = book.files.size() > 1;
+            if (album) digest.update("Quest Comic album v1".getBytes(StandardCharsets.UTF_8));
+            if (copying && (book.images || index < 1)) throw new IOException("Invalid copy request.");
+            try (FileOutputStream output = copying ? new FileOutputStream(stage) : null) {
+                for (LocalSources.Page page : book.files) {
+                    if (cancelled) throw new IOException("Cancelled.");
+                    if (!book.images && page.size > MAX_BYTES) throw new IOException("ZIP32 limit exceeded.");
+                    if (book.images) { names.put(page.name); paths.put(page.path); }
+                    MessageDigest part = album ? MessageDigest.getInstance("SHA-256") : digest;
+                    long bytes = 0;
+                    try (InputStream input = sources.open(page)) {
+                        while (!cancelled) {
+                            int length = input.read(buffer);
+                            if (length < 0) break;
+                            bytes += length;
+                            total += length;
+                            if (bytes > MAX_BYTES) throw new IOException("File too large.");
+                            if (copying) output.write(buffer, 0, length);
+                            part.update(buffer, 0, length);
+                            long now = SystemClock.elapsedRealtime();
+                            if (now >= nextUpdate) {
+                                String amount = !album && page.size > 0 ? (100 * bytes / page.size) + "%"
+                                        : (total >> 20) + " MiB";
+                                publish("progress", (copying ? "Copying " : "Checking ") + item + " · " + amount);
+                                nextUpdate = now + 200;
+                            }
+                        }
+                    }
+                    if (cancelled) throw new IOException("Cancelled.");
+                    if (page.size > 0 && bytes != page.size) throw new IOException("Incomplete read.");
+                    if (album) {
+                        digest.update(page.name.getBytes(StandardCharsets.UTF_8));
+                        digest.update((byte) 0);
+                        digest.update(part.digest());
                     }
                 }
+                if (total == 0) throw new IOException("Empty file.");
+                if (copying) output.getFD().sync();
             }
-            if (!isComic(name)) {
-                publish("skip", "Choose a file named *.cbz.", "", "");
-                return;
-            }
-            if (expected > MAX_BYTES) throw new IOException("Archive exceeds ZIP32 limit.");
-            String id;
-            try (InputStream input = manual != null
-                    ? new FileInputStream(manual) : resolver.openInputStream(uri)) {
-                if (input == null) throw new IOException("File unavailable.");
-                id = stream(input, expected, item);
-            }
-            publish("staged", "Indexing " + item, name, id);
-        } catch (IOException | NoSuchAlgorithmException | RuntimeException error) {
-            String reason = error instanceof IOException ? error.getMessage() : "Access failed.";
-            publish("skip", name + " • " + reason, "", "");
+            StringBuilder hex = new StringBuilder(64);
+            for (byte b : digest.digest()) hex.append(String.format(Locale.ROOT, "%02x", b & 255));
+            String id = hex.toString();
+            if (copying && !id.equals(expectedId)) throw new IOException("Source changed. Try again.");
+            boolean confirm = !copying && !book.images && ("offline".equals(mode)
+                    || (!book.persistent && !"folder".equals(mode)));
+            expectedId = confirm ? id : null;
+            status = new JSONObject().put("state", confirm ? "confirm" : "staged")
+                    .put("message", "Indexing " + item).put("id", id).put("name", book.name)
+                    .put("size", total).put("path", book.location).put("images", book.images)
+                    .put("names", names).put("paths", paths).put("private", copying)
+                    .put("requested", "offline".equals(mode)).toString();
+        } catch (IOException | NoSuchAlgorithmException | JSONException | RuntimeException error) {
+            publish("skip", book.name + " · " + (error instanceof IOException ? error.getMessage() : "Access failed."));
         }
     }
 
-    private String stream(InputStream input, long expected, String item)
-            throws IOException, NoSuchAlgorithmException {
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        long total = 0;
-        long nextUpdate = 0;
-        byte[] buffer = new byte[256 * 1024];
-        try (FileOutputStream output = new FileOutputStream(stage)) {
-            while (!cancelled) {
-                int length = input.read(buffer);
-                if (length < 0) break;
-                total += length;
-                if (total > MAX_BYTES) throw new IOException("Archive exceeds ZIP32 limit.");
-                output.write(buffer, 0, length);
-                digest.update(buffer, 0, length);
-                long now = SystemClock.elapsedRealtime();
-                if (now >= nextUpdate) {
-                    String amount = expected > 0 ? (100 * total / expected) + "%"
-                            : (total >> 20) + " MiB";
-                    publish("copy", "Copying " + item + " • " + amount, "", "");
-                    nextUpdate = now + 200;
-                }
-            }
-            if (cancelled) throw new IOException("Cancelled.");
-            if (total == 0 || (expected > 0 && expected != total)) {
-                throw new IOException("Empty or incomplete copy.");
-            }
-            output.getFD().sync();
-        }
-        StringBuilder hex = new StringBuilder(64);
-        for (byte b : digest.digest()) hex.append(String.format(Locale.ROOT, "%02x", b & 255));
-        return hex.toString();
-    }
+    private void end(String message) { publish("done", message); }
 
-    private void end(String message) { publish("done", message, "", ""); }
-
-    private void publish(String state, String message, String name, String id) {
+    private void publish(String state, String message) {
         try {
-            status = new JSONObject().put("state", state).put("message", message)
-                    .put("name", name).put("id", id).toString();
+            status = new JSONObject().put("state", state).put("message", message).toString();
         } catch (JSONException impossible) {
             throw new AssertionError(impossible);
         }
