@@ -1,12 +1,15 @@
 extends Node
-## SAF and folder imports share one staged-file pipeline. Only this node sends
-## UI signals. Neither the activity nor the worker calls into the scene tree.
+## One batch, one validation job at a time. The scene tree only sees results.
 signal progress(message: String)
-signal imported(id: String, title: String, count: int)
+signal imported(id: String, title: String, count: int, source: Dictionary)
 signal finished(message: String)
+signal copy_prompt(item: Dictionary)
 
 const Task = preload("res://scripts/import_task.gd")
+const Library = preload("res://scripts/library_manager.gd")
 
+var folders := {}
+var _library: Library
 var _bridge: Object
 var _external := ""
 var _busy := false
@@ -21,20 +24,28 @@ var _added := 0
 var _duplicates := 0
 var _skipped := 0
 var _warning := ""
+var _prompt := {}
 
-func setup() -> void:
+func setup(library: Library) -> void:
+	_library = library
 	set_process(false)
 	DirAccess.make_dir_recursive_absolute("user://books")
 	DirAccess.make_dir_recursive_absolute("user://thumbs")
-	_clear_stage()
+	Task.clear_stage()
 	if Engine.has_singleton("QuestComic"):
 		_bridge = Engine.get_singleton("QuestComic")
 		_external = _bridge.external_path()
+		_read_folders()
 	elif OS.get_name() != "Android":
 		_external = ProjectSettings.globalize_path("user://")
 	if not _external.is_empty():
 		DirAccess.make_dir_recursive_absolute(_external.path_join("Import"))
 		exchange_dir()
+
+func _read_folders() -> void:
+	var data: Variant = JSON.parse_string(_bridge.library_folders())
+	if data is Dictionary:
+		folders = data
 
 func exchange_dir() -> String:
 	if _external.is_empty():
@@ -47,12 +58,6 @@ func exchange_dir() -> String:
 func is_busy() -> bool:
 	return _busy
 
-func pick(multiple: bool) -> void:
-	_begin(false, multiple)
-
-func scan() -> void:
-	_begin(true, true)
-
 func cancel() -> void:
 	if not _busy or _cancelled:
 		return
@@ -60,9 +65,12 @@ func cancel() -> void:
 	if _task != null:
 		_task.stop()
 	_bridge.cancel_import()
+	if not _prompt.is_empty():
+		_prompt = {}
+		_advance()
 	progress.emit("Stopping import…")
 
-func _begin(folder: bool, multiple: bool) -> void:
+func begin(operation: String, uri := "") -> void:
 	if _busy:
 		return
 	if _bridge == null:
@@ -77,28 +85,46 @@ func _begin(folder: bool, multiple: bool) -> void:
 	_last_status = ""
 	_next_poll = 0
 	set_process(true)
-	progress.emit("Scanning Import…" if folder else "Choose local CBZ files…")
-	_bridge.begin_import(ProjectSettings.globalize_path(Task.STAGE), folder, multiple)
+	if operation == "forget":
+		progress.emit("Releasing folder permission…")
+		_bridge.forget_folder(uri)
+	else:
+		progress.emit("Scanning library…" if operation in ["scan", "refresh"] else "Choose a local folder or file…")
+		_bridge.begin_import(ProjectSettings.globalize_path(Task.STAGE), operation)
+
+func answer_copy(accept: bool) -> void:
+	if _prompt.is_empty():
+		return
+	var item := _prompt
+	_prompt = {}
+	if accept:
+		_last_status = ""
+		_bridge.copy_confirmed()
+	elif item.requested:
+		_advance()
+	else:
+		# A provider denied a persistent grant. Reading in this session
+		# can still work without retaining a permanent archive copy.
+		_validate(item)
 
 func _process(_delta: float) -> void:
+	if not _prompt.is_empty():
+		return
 	if _thread != null:
 		if not _thread.is_alive():
 			var result: Variant = _thread.wait_to_finish()
 			_thread = null
 			_task = null
 			if result is Dictionary and result.has("count"):
-				if result.duplicate:
+				if _library.available.has(_id):
 					_duplicates += 1
 				else:
 					_added += 1
 				if not result.cached:
 					_warning = "Cover cache write failed."
-				imported.emit(_id, _title, result.count)
+				imported.emit(_id, _title, result.count, result.source)
 			elif not _cancelled:
-				var error := "Index failed."
-				if result is Dictionary:
-					error = result.get("error", error)
-				_skip(_title + " • " + error)
+				_skip(_title + " · " + (str(result.get("error", "Index failed.")) if result is Dictionary else "Index failed."))
 			_advance()
 		return
 	var now := Time.get_ticks_msec()
@@ -114,14 +140,21 @@ func _process(_delta: float) -> void:
 		_finish("Invalid Android import response.")
 		return
 	match item.state:
-		"copy":
+		"progress":
 			if not _cancelled:
 				progress.emit(item.message)
-		"staged":
+		"confirm", "staged":
+			_id = item.id
 			if _cancelled:
 				_advance()
-				return
-			_validate(item)
+			elif _id.length() != 64 or not _id.is_valid_hex_number():
+				_skip("Invalid comic identifier.")
+				_advance()
+			elif item.state == "confirm" and not FileAccess.file_exists(Library.path(_id)):
+				_prompt = item
+				copy_prompt.emit(item)
+			else:
+				_validate(item)
 		"skip":
 			if not _cancelled:
 				_skip(item.message)
@@ -130,18 +163,16 @@ func _process(_delta: float) -> void:
 			_finish(item.message)
 
 func _validate(item: Dictionary) -> void:
-	_id = item.id
-	if _id.length() != 64 or not _id.is_valid_hex_number():
-		_skip("Invalid archive identifier.")
-		_advance()
-		return
-	_title = str(item.name).get_file().get_basename().strip_escapes().strip_edges().left(512)
+	_title = str(item.name).get_file().strip_escapes().strip_edges().left(512)
+	if not item.images or (item.paths.size() == 1 and item.paths[0] == item.path):
+		_title = _title.get_basename()
 	if _title.is_empty():
 		_title = "Comic " + _id.left(8)
-	progress.emit(item.message + " • " + _title.left(50))
+	progress.emit(item.message + " · " + _title.left(50))
 	_task = Task.new()
 	_thread = Thread.new()
-	if _thread.start(_task.validate.bind(_id), Thread.PRIORITY_LOW) != OK:
+	var front := int(_library.store.books.get(_id, {}).get("front", -1))
+	if _thread.start(_task.validate.bind(item, front), Thread.PRIORITY_LOW) != OK:
 		_thread = null
 		_task = null
 		_skip("Could not start archive worker.")
@@ -149,29 +180,26 @@ func _validate(item: Dictionary) -> void:
 
 func _skip(message: String) -> void:
 	_skipped += 1
-	_warning = message.left(130)
+	_warning = message.left(155)
 	progress.emit(_warning)
 
 func _advance() -> void:
-	_clear_stage()
+	Task.clear_stage()
 	_last_status = ""
 	_bridge.next_import()
 
 func _finish(message: String) -> void:
 	_busy = false
 	set_process(false)
-	_clear_stage()
+	Task.clear_stage()
+	_read_folders()
 	if _cancelled:
 		message = "Cancelled."
 	if _added + _duplicates + _skipped > 0:
-		message += " Added %d • Already stored %d • Skipped %d" % [_added, _duplicates, _skipped]
+		message += " Added %d · Refreshed %d · Skipped %d" % [_added, _duplicates, _skipped]
 	if not _warning.is_empty():
-		message += " • " + _warning
+		message += " · " + _warning
 	finished.emit(message.strip_edges())
-
-func _clear_stage() -> void:
-	if FileAccess.file_exists(Task.STAGE):
-		DirAccess.remove_absolute(Task.STAGE)
 
 func _exit_tree() -> void:
 	cancel()
