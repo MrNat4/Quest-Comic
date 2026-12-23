@@ -53,3 +53,9 @@ Choose **Right to left** for manga. Page numbers and annotations always refer to
 - Select the title or body to type. Use **Caps**, **#+=**, **Space**, **Backspace**, **Left**, **Right**, **Earlier** and **Later** as needed. **Save** commits the entry. **B** discards the draft. Bookmark descriptions and custom titles are optional.
 - Open **Comic bookmarks**, **Comic notes** or **Master index**. Use the filters or search, then select an entry to read its page. **Edit** changes text and **Delete** requests confirmation.
 - Choose **Back to previous reading position** in the reader or index to retrace jumps. The return stack lasts for the current session.
+
+## Page options
+
+Press **B → Page options**. Choose the left or right page in a spread to assign a front or rear cover, clear a cover, or hide a page. The two skip switches work independently. **Cover alone** isolates the designated covers. Page numbers remain the original sorted numbers, even when a spread contains nonconsecutive pages.
+
+**Show all pages temporarily** lets you unhide individual pages. Jumping to a skipped page via a bookmark, a note or a page number also reveals the full book. Choose **Resume skipping** or switch books to end this temporary view. **Restore original pages and covers** removes cover and visibility choices. Use **Reset alignment** separately to clear pairing offsets.

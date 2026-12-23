@@ -38,11 +38,29 @@ The storage plugin uses Godot's legacy Android plugin descriptor, still supporte
 
 If the plugin checkbox is missing, verify both files in `android/plugins/`, then reopen Godot. If Gradle reports an empty template file collection, check for exactly one `godot-lib*.aar` under `android/build/libs/release/` and reinstall the matching Android build template if necessary.
 
-## Import comics
+## Upgrade and verify
 
-**Library → Import comics → Choose one CBZ** or **Choose multiple** opens Android's Storage Access Framework picker. Choose local documents ending in `.cbz`. Multiple selection depends on the system picker. Cancel in the picker or use the import panel's cancel action during transfer. Cancellation takes effect between chunks or page reads. A blocked provider call must return first. Previously completed imports remain available.
+The published v0.2.0 debug APK uses version code 2 and the original debug signing certificate. Back up your progress and original comics before updating. Compare your download with the adjacent SHA-256 file. From the download directory on Linux, run
 
-The app reads each source once per import into a private staging file, hashes its bytes, then indexes pages and saves a small cover from the first readable page. Identical bytes share one library ID even when renamed. Repackaging a ZIP changes its ID. Keep room for one full staging copy, including for duplicate checks. The importer never writes to the source.
+```sh
+sha256sum -c quest-comic-0.2.0-c84f6bc-debug.apk.sha256
+adb install -r quest-comic-0.2.0-c84f6bc-debug.apk
+```
+
+On Windows use `Get-FileHash -Algorithm SHA256` and compare the result with the checksum file. A locally generated debug key normally differs. If Android reports a signature mismatch, stop and locate the matching build. Do not uninstall to work around it. Keep the production keystore separate from debug credentials.
+
+## Add comics
+
+1. Put local CBZ, ZIP or image files in **Comics** in shared internal storage. The app suggests this folder in the picker. Create it with your file manager if needed. Prefer one subfolder per unpacked book.
+2. Open **Library → Add comics → Add folder** and select Comics or a different location. Approve the folder grant. Repeat for additional roots. **Choose file** or **Choose multiple** selects individual documents. File types are detected from names.
+3. **Refresh folders** rescans persisted folders and the USB Import folder. It hashes file contents without copying, indexes pages and creates small previews. Cancel between chunks or pages. A blocked provider call must return before cancellation completes.
+4. If a file provider only supports streaming, try **Offline copy** for a single CBZ or ZIP. Confirm the required storage before copying. A digest check rejects changes between selection and copying. No archive copy is needed for a seekable source.
+
+### Quest folder permission limits
+
+The implementation uses [Android's directory tree API](https://developer.android.com/training/data-storage/shared/documents#grant-access-directory) with a read grant. It calls `takePersistableUriPermission` when offered and remembers successful folder grants. [Godot 4.6.3 SAFData](https://github.com/godotengine/godot/blob/4.6.3-stable/platform/android/java/lib/src/main/java/org/godotengine/godot/io/file/SAFData.kt) opens document URIs with file channels. ZIP access needs a seekable descriptor. Android 11+ restricts storage roots, the Download root and Android/data and Android/obb trees.
+
+Quest firmware must provide an activity for `ACTION_OPEN_DOCUMENT_TREE` and a compatible document provider. Standard Android support alone cannot establish this for a given Horizon OS release. A missing activity, cancellation, denied grant or revoked path is handled separately from the saved reading records. The decisive check is to pick a folder, restart the headset, refresh, and read a newly added file. If a picker never returns, use Cancel import after returning to the app. No all-files permission is requested.
 
 ### USB fallback when the picker is unavailable
 
@@ -53,7 +71,7 @@ The app reads each source once per import into a private staging file, hashes it
    adb push "Volume 01.cbz" "/sdcard/Android/data/com.mrnat.questcomic/files/Import/Volume 01.cbz"
    ```
 
-3. Wait for transfer to finish. In **Library → Import comics**, choose **Scan Import folder**. Place files directly in that directory. Subdirectories are ignored. The reader leaves the transfer copies in place. Repeated scans recheck them and skip duplicate library copies.
+3. Wait for transfer to finish. In **Library → Add comics**, choose **Scan Import**. Subdirectories are scanned too. Leave the files there for direct reading. Repeated scans match the same book by digest.
 
 This app-specific directory needs no root or all-files permission. Keep originals elsewhere since Android may erase this directory on uninstall.
 
@@ -71,6 +89,6 @@ Back up the original CBZ files separately. Restore on an installation that has a
 adb push quest-comic.json /sdcard/Android/data/com.mrnat.questcomic/files/Exchange/quest-comic.json
 ```
 
-Choose **Settings → Import JSON** and confirm **Import**. Reimport byte-identical CBZ files to reconnect their records.
+Choose **Settings → Import JSON** and confirm **Import**. Relink the same comics to reconnect their records. Backups contain no local paths or Android access grants.
 
-See [MANUAL_TESTING.md](MANUAL_TESTING.md) for headset checks. No APK build or runtime tests were performed as part of this source delivery.
+See [MANUAL_TESTING.md](MANUAL_TESTING.md) for headset checks.

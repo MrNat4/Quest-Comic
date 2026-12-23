@@ -1,6 +1,6 @@
 # Quest 3 manual checks
 
-These are pending headset checks. No build, automated test or manual test was run as part of this delivery.
+The following v0.2.0 checks require a real headset. Desktop simulations cannot verify tracking, picker behavior or thermal performance.
 
 Use [BUILD.md](BUILD.md) for the local export, import folder and JSON transfer steps. Start with disposable copies of comics you can identify by sight. Keep originals and a separate backup off the headset. Record the commit, Quest OS version, file name, steps and observed result for each failure.
 
@@ -17,12 +17,20 @@ Use ordinary ZIP archives with a `.cbz` extension. Put a large number on each te
 
 Include a renamed, byte-identical copy of Order and enough distinct readable books to scroll beyond four library rows.
 
+## Upgrade and storage
+
+- [ ] Export your v0.1.0 progress and keep it off the headset. Update in place. Open an existing private comic without a picker grant. Confirm the page, saved view, offset adjustments, bookmarks and notes.
+- [ ] Add shared Comics and a second folder. Try ZIP and CBZ, individual images and a numbered loose-image subfolder. Reboot, add a new book to each, then refresh. Check whether both grants survive on this OS version. If the picker is missing try the USB procedure.
+- [ ] Check space before and after linking a large archive. Expect previews and metadata only. Request an **Offline copy**, verify the size and explanation, cancel it, then repeat and confirm. Check the private copy works without the source.
+- [ ] Release one folder in **Library storage**. Check the other still works. Missing books should retain their progress and annotations. Reselect the same folder and open a bookmark.
+- [ ] Lower the preview limit, clear the cache and refresh. Verify source hashes and reading records remain intact. Revisit bookmarked pages and check preview regeneration.
+
 ## Startup and import
 
 - [ ] Launch Quest Comic offline. Look for a floating library on black with no floor or scenery. If Quest Photo is installed, confirm that the two apps have separate launcher entries.
 - [ ] Aim with each hand and select with its trigger. Open **Settings → Controls reference** and use B to go back. Check text clarity, pointer alignment at the corners and one activation per pull.
-- [ ] Under **Import comics**, cancel the system picker, then choose Order. Try **Choose multiple** where supported. Check progress and the final counts. If the picker is unavailable, check for a useful message and use the USB fallback.
-- [ ] Copy a CBZ to the [Import folder](BUILD.md#usb-fallback-when-the-picker-is-unavailable), then **Scan Import folder**. Repeat the scan and try the renamed copy. Expect one entry per unique archive. Check that all original files remain unchanged.
+- [ ] Under **Add comics**, cancel the system picker, then choose Order. Try **Choose multiple** where supported. Check progress and the final counts. If the picker is unavailable, check for a useful message and use the USB fallback.
+- [ ] Copy a CBZ to the [Import folder](BUILD.md#usb-fallback-when-the-picker-is-unavailable), then **Scan Import**. Repeat the scan and try the renamed copy. Expect one entry per unique archive. Check that all original files remain unchanged.
 - [ ] Cancel a large transfer, then retry. Completed books should remain usable, with no partial book listed. Import the damaged and empty samples alongside a valid file. Check for clear errors, continued processing and a cover from page 2 of Damaged.
 - [ ] Scroll with both sticks and the list buttons. Search for part of a title in a different case, clear the search and cycle all four sorts. Check titles, covers, counts, **Recent only** and **Continue reading** after opening several books.
 
@@ -37,6 +45,12 @@ Include a renamed, byte-identical copy of Order and enough distinct readable boo
 - [ ] Click the left stick while seated, standing and reclining. Check placement along the current viewing direction, including looking upward. Left grip + B should restore the full default view.
 - [ ] Turn through Damaged in both directions. Pages 1 and 3 should report an unreadable page, with pages 2 and 4 still reachable. Check the same behavior for the oversized page.
 - [ ] Turn rapidly through Large, jump far ahead, then switch books during a load. Look for tracking stalls, blank transitions, obsolete images replacing the final selection or crashes after repeated use. The previous image should stay visible while a new one loads.
+
+## Comfort and page options
+
+- [ ] Move and rotate with each grip alone. Squeeze both and change hand spacing while keeping the midpoint fixed. Release each hand in turn. Look for jumps, stretching or unexpected zoom. Test left-grip shortcuts immediately afterward.
+- [ ] Adjust tilt in **Settings → Reading comfort** and check that the bottom moves toward you. Recenter and restart. Adjust indicator position, font style, size, duration, opacity and color. Disable page numbers, then verify end-of-book and bookmark messages remain.
+- [ ] Bookmark page 4. Set pages 2 and 8 as covers, skip outside them and hide 4. Check adjacent turns in both directions, including offsets and manga order. Inspect the front thumbnail. Select the bookmark, confirm page 4 appears, then resume skipping. Restore original pages and verify the offset is still present.
 
 ## Spreads and alignment
 
