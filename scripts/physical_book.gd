@@ -46,6 +46,8 @@ class Batch:
 
 var _body := MeshInstance3D.new()
 var _mesh := ArrayMesh.new()
+var _base_rects := []
+var _base_options := {}
 var _paper := _material()
 var _outside := [_material(), _material()]
 var _inside := [_material(), _material()]
@@ -66,6 +68,9 @@ func _init() -> void:
 
 func clear() -> void:
 	_mesh.clear_surfaces()
+	_base_rects.clear()
+	_base_options.clear()
+	_body.scale = Vector3.ONE
 	for i in 2:
 		_inside[i].albedo_texture = null
 		_outside[i].albedo_texture = null
@@ -75,11 +80,37 @@ func clear() -> void:
 static func thickness(count: int, height: float) -> float:
 	return height * minf(0.14, 0.0035 + 0.00036 * ceilf(maxi(1, count) * 0.5))
 
+static func _update_ink(face: StandardMaterial3D, src: StandardMaterial3D) -> void:
+	face.albedo_texture = src.albedo_texture
+	face.albedo_color = src.albedo_color
+	face.uv1_scale = src.uv1_scale
+	face.uv1_offset = src.uv1_offset
+
+# Grip resizing with zero gap uniformly scales the paper and covers. Reuse
+# the original mesh, including its exact seam, rather than uploading every
+# vertex on each tracking sample. Panning within a fixed window only needs UVs.
+func _reuse(rects: Array, materials: Array, options: Dictionary) -> bool:
+	if _base_rects.is_empty() or _base_rects.size() != rects.size() or options != _base_options:
+		return false
+	var factor: float = rects[0].size.y / _base_rects[0].size.y
+	if factor <= 0.0 or rects.size() != materials.size():
+		return false
+	for i in rects.size():
+		var base: Rect2 = _base_rects[i]
+		if not Rect2(base.position * factor, base.size * factor).is_equal_approx(rects[i]):
+			return false
+	for i in materials.size():
+		_update_ink(_inside[i], materials[i])
+	_body.scale = Vector3.ONE * factor
+	return true
+
 ## Call after changes to content, fit or layout. Rigid movement needs no rebuild.
 ## Rectangles are local min-XY and width/height. Materials carry viewport crops.
 ## options contains presentation, count, fraction, rtl, curve, fold, closed,
 ## front and rear. Covers can be omitted, e.g. for an unillustrated rear board.
 func rebuild(rects: Array, materials: Array, options: Dictionary) -> void:
+	if _reuse(rects, materials, options):
+		return
 	clear()
 	if rects.is_empty():
 		return
@@ -95,6 +126,8 @@ func rebuild(rects: Array, materials: Array, options: Dictionary) -> void:
 		_closed(first, materials, options, edges, thickness_m, rtl)
 		edges.submit(_mesh, _paper)
 		return
+	_base_rects = rects.duplicate()
+	_base_options = options.duplicate()
 	var spread := rects.size() == 2
 	var seam := first.end.x
 	var right: Rect2 = rects[1] if spread else first
@@ -113,12 +146,8 @@ func rebuild(rects: Array, materials: Array, options: Dictionary) -> void:
 	var joint := thickness_m * 0.5
 	for i in rects.size():
 		var area: Rect2 = first if i == 0 else right
-		var src: StandardMaterial3D = materials[i]
 		var face: StandardMaterial3D = _inside[i]
-		face.albedo_texture = src.albedo_texture
-		face.albedo_color = src.albedo_color
-		face.uv1_scale = src.uv1_scale
-		face.uv1_offset = src.uv1_offset
+		_update_ink(face, materials[i])
 		var back: StandardMaterial3D = _outside[i]
 		var front_outside := spread and ((i == 0) != rtl)
 		_set_cover(back, options.get("front" if front_outside else "rear"))

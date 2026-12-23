@@ -79,9 +79,18 @@ func _run() -> void:
 	var start := vertices[0].z - backs[3].z
 	var triangles := _triangles(mesh)
 	assert(triangles > 0 and triangles < 500)
+	var large_left := Rect2(left.position * 2, left.size * 2)
+	var large_right := Rect2(right.position * 2, right.size * 2)
+	a.uv1_offset = Vector3(0.07, 0.04, 0)
+	a.albedo_texture = _cover(28, 40)
+	book.rebuild([large_left, large_right], [a, b], settings)
+	assert(book.get_child(0).scale == Vector3.ONE * 2)
+	assert(mesh.surface_get_material(0).uv1_offset == a.uv1_offset)
+	assert(mesh.surface_get_material(0).albedo_texture == a.albedo_texture)
 	settings.fraction = 0.9
 	book.rebuild([left, right], [a, b], settings)
 	backs = mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX]
+	assert(book.get_child(0).scale == Vector3.ONE)
 	var finish := vertices[0].z - backs[3].z
 	assert(start < finish and is_equal_approx(start + finish, depth))
 	settings.rtl = true
