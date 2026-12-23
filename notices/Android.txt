@@ -17,3 +17,12 @@ Kotlin, kotlinx.coroutines and annotations, JetBrains and contributors
 https://github.com/JetBrains/kotlin
 https://github.com/Kotlin/kotlinx.coroutines
 https://github.com/JetBrains/java-annotations
+
+JSpecify annotations
+https://github.com/jspecify/jspecify
+
+Guava listenablefuture, Google
+https://github.com/google/guava
+
+See OpenXR-dependencies.txt for the loader's JsonCpp, jnipp and Android
+JNI wrapper notices.

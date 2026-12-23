@@ -92,6 +92,9 @@ func begin(operation: String, uri := "") -> void:
 		progress.emit("Scanning library…" if operation in ["scan", "refresh"] else "Choose a local folder or file…")
 		_bridge.begin_import(ProjectSettings.globalize_path(Task.STAGE), operation)
 
+func awaiting_copy() -> bool:
+	return not _prompt.is_empty()
+
 func answer_copy(accept: bool) -> void:
 	if _prompt.is_empty():
 		return

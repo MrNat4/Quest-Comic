@@ -30,14 +30,16 @@ func bookmark_at(comic_id: String, page: int) -> String:
 		return _bookmark_ids[comic_id].get(page, "")
 	return ""
 
-func restore_previews() -> void:
+func restore_previews() -> bool:
+	var restored := false
 	# Backups carry anchors, not images. Reuse the worker's small PNG when
 	# a restored page is next displayed without loading any extra pages.
 	for page in reader.pages:
 		if not bookmark_at(reader.id, page).is_empty():
 			var path := "user://thumbs/%s-%d.png" % [reader.id, page]
 			if not FileAccess.file_exists(path):
-				reader.cache.save_thumbnail(page)
+				restored = not reader.cache.save_thumbnail(page).is_empty() or restored
+	return restored
 
 func toggle() -> String:
 	if reader.loading or reader.pages.is_empty():

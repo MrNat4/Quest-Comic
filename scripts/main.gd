@@ -141,8 +141,8 @@ func _refresh() -> void:
 
 func _reader_updated() -> void:
 	if not reader.loading:
-		annotations.restore_previews()
-		if 0 in reader.pages or reader.book.get("front", -1) in reader.pages:
+		var restored := annotations.restore_previews()
+		if restored or 0 in reader.pages or reader.book.get("front", -1) in reader.pages:
 			previews.schedule(store.prefs.cache_mib)
 	_refresh()
 
@@ -165,7 +165,9 @@ func _command(action: String, value: Variant = null) -> void:
 		"close":
 			_hide()
 		"library":
-			if menu.visible and menu.in_library() and not reader.id.is_empty():
+			if importer.awaiting_copy():
+				menu.back()
+			elif menu.visible and menu.in_library() and not reader.id.is_empty():
 				_hide()
 			else:
 				_show("library")

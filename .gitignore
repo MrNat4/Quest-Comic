@@ -22,3 +22,5 @@ export_credentials.cfg
 Thumbs.db
 *.cbz
 *.zip
+# Godot texture importer settings for the launcher artwork
+/icon.svg.import
