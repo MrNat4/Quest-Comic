@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.provider.DocumentsContract;
 
@@ -43,6 +44,32 @@ public final class QuestComic extends GodotPlugin {
     private String mode;
     private File stage;
     private String expectedId;
+
+    // Missing ABI support must never disable ZIP, images or the picker.
+    private static final boolean ARCHIVE_READER = loadReader();
+    private static boolean loadReader() {
+        try {
+            System.loadLibrary("qcarchive");
+            return true;
+        } catch (LinkageError unavailable) { return false; }
+    }
+
+    private static native byte[] unpack(int fd, int ordinal, int length);
+
+    /** Called from a Godot import/page worker. Each call borrows a separate
+     * read-only descriptor, including for persisted SAF tree children. */
+    @UsedByGodot public byte[] archive_item(String path, int ordinal, int length) {
+        if (!ARCHIVE_READER) return new byte[0];
+        try (ParcelFileDescriptor file = path.startsWith("content://")
+                ? getContext().getContentResolver().openFileDescriptor(Uri.parse(path), "r")
+                : ParcelFileDescriptor.open(new File(path), ParcelFileDescriptor.MODE_READ_ONLY)) {
+            if (file != null) return unpack(file.getFd(), ordinal, length);
+        } catch (IOException | RuntimeException | LinkageError unavailable) {
+            // Unsupported, disconnected or non-seekable source. The caller
+            // keeps the old records and can suggest an explicit offline copy.
+        }
+        return new byte[0];
+    }
 
     public QuestComic(Godot godot) { super(godot); }
 
@@ -176,7 +203,7 @@ public final class QuestComic extends GodotPlugin {
         if (cancelled || index >= sources.books.size()) {
             String message = sources.books.isEmpty() ? "No supported comics found." : "";
             if (sources.unavailable > 0) message += " Some paths unavailable. Reselect the folder.";
-            if (sources.unsupported > 0) message += " Unsupported selections (including RAR) skipped.";
+            if (sources.unsupported > 0) message += " Unsupported selections skipped.";
             if (sources.temporary) message += " Temporary access. Reselect after restart.";
             sources = null;
             end(message.trim());
@@ -199,7 +226,7 @@ public final class QuestComic extends GodotPlugin {
             try (FileOutputStream output = copying ? new FileOutputStream(stage) : null) {
                 for (LocalSources.Page page : book.files) {
                     if (cancelled) throw new IOException("Cancelled.");
-                    if (!book.images && page.size > MAX_BYTES) throw new IOException("ZIP32 limit exceeded.");
+                    if (!book.images && page.size > MAX_BYTES) throw new IOException("4 GiB archive limit exceeded.");
                     if (book.images) { names.put(page.name); paths.put(page.path); }
                     MessageDigest part = album ? MessageDigest.getInstance("SHA-256") : digest;
                     long bytes = 0;

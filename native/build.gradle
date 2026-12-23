@@ -4,6 +4,7 @@ plugins {
 
 android {
     namespace 'com.mrnat.questcomic.importer'
+    sourceSets.main.jniLibs.srcDir file('build/reader-libs')
     compileSdk 36
     buildToolsVersion '36.1.0'
     defaultConfig {

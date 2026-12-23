@@ -194,7 +194,6 @@ final class LocalSources {
     private void add(Page page, boolean permanent, List<Page> images) {
         if (archive(page.name)) addSingle(page, permanent);
         else if (image(page.name)) images.add(page);
-        else if (page.name.matches("(?i).*\\.(cbr|rar)$")) unsupported++;
     }
 
     private void addSingle(Page p, boolean permanent) {
@@ -222,7 +221,10 @@ final class LocalSources {
 
     private static boolean archive(String name) {
         String lower = name.toLowerCase(Locale.ROOT);
-        return lower.endsWith(".cbz") || lower.endsWith(".zip");
+        return lower.endsWith(".cbz") || lower.endsWith(".zip")
+                || lower.endsWith(".cbr") || lower.endsWith(".rar")
+                || lower.endsWith(".cb7") || lower.endsWith(".7z")
+                || lower.endsWith(".cbt") || lower.endsWith(".tar");
     }
 
     private static boolean image(String name) {
