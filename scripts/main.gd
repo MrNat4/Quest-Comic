@@ -8,6 +8,8 @@ const Library = preload("res://scripts/library_manager.gd")
 const Importer = preload("res://scripts/import_manager.gd")
 const Reader = preload("res://scripts/comic_reader.gd")
 const Annotations = preload("res://scripts/annotation_manager.gd")
+const Notice = preload("res://scripts/notifications.gd")
+const Previews = preload("res://scripts/preview_cache.gd")
 const Menu = preload("res://scripts/menu_manager.gd")
 
 @onready var head: XRCamera3D = $Origin/Head
@@ -16,13 +18,14 @@ const Menu = preload("res://scripts/menu_manager.gd")
 
 var xr := XR.new()
 var inputs := Inputs.new()
-var store := Database.new()
+var store: Database
 var library := Library.new()
-var importer := Importer.new()
-var reader := Reader.new()
+var importer: Importer
+var reader: Reader
 var annotations := Annotations.new()
-var menu := Menu.new()
-var badge := Label3D.new()
+var menu: Menu
+var badge: Label3D
+var previews: Previews
 var _remaining := 0.0
 var _loading_for := 0.0
 var _started := false
@@ -39,23 +42,35 @@ func _ready() -> void:
 		error.text = "Quest Comic needs OpenXR. Check the Quest 3 Android export settings in BUILD.md."
 		add_child(error)
 		return
+	store = Database.new()
+	importer = Importer.new()
+	reader = Reader.new()
+	menu = Menu.new()
+	badge = Label3D.new()
 	add_child(store)
 	store.load_state()
 	library.setup(store)
 	add_child(importer)
-	importer.setup()
+	importer.setup(library)
+	previews = Previews.new()
+	add_child(previews)
+	previews.cleared.connect(_previews_cleared)
+	previews.schedule(store.prefs.cache_mib)
 	add_child(reader)
 	reader.setup(library, head, self)
+	reader.renderer.set_preferred_tilt(float(store.prefs.get("tilt_deg", 0)))
 	annotations.setup(store, reader)
 	add_child(menu)
 	menu.setup()
-	inputs.setup(left, right, $Origin/Grip)
+	inputs.setup(left, right, $Origin/Grip, $Origin/LeftGrip)
 	inputs.command.connect(_command)
 	inputs.pointer.connect(_pointer)
 	menu.command.connect(_command)
 	reader.updated.connect(_reader_updated)
 	reader.failed.connect(_failed)
 	reader.notice.connect(_notice)
+	reader.page_number.connect(_notice.bind(true))
+	importer.copy_prompt.connect(_copy_prompt)
 	importer.progress.connect(_import_progress)
 	importer.imported.connect(_imported)
 	importer.finished.connect(_import_finished)
@@ -91,13 +106,13 @@ func _process(delta: float) -> void:
 	if reader.loading and not menu.visible:
 		_loading_for += delta
 		if _loading_for > 0.65 and _remaining < 0.3:
-			badge.text = "Loading…"
+			Notice.show_message(badge, "Loading…", store.prefs)
 			_remaining = 0.5
 	else:
 		_loading_for = 0.0
 	badge.visible = _remaining > 0 and not menu.visible
 	if badge.visible:
-		badge.modulate.a = minf(1, _remaining * 3)
+		Notice.fade(badge, _remaining)
 
 func _pointer(lt: bool, rt: bool, scroll: float, delta: float) -> void:
 	menu.point(left, right, lt, rt, scroll, delta)
@@ -106,6 +121,7 @@ func _state() -> Dictionary:
 	return {
 		"books": library.available, "entries": store.entries, "prefs": store.prefs,
 		"id": reader.id, "pages": reader.pages, "loading": reader.loading,
+		"folders": importer.folders, "reveal": reader.reveal, "links": store.sources,
 		"history": reader.history.has_previous(), "busy": importer.is_busy()
 	}
 
@@ -126,14 +142,17 @@ func _refresh() -> void:
 func _reader_updated() -> void:
 	if not reader.loading:
 		annotations.restore_previews()
+		if 0 in reader.pages or reader.book.get("front", -1) in reader.pages:
+			previews.schedule(store.prefs.cache_mib)
 	_refresh()
 
-func _notice(message: String) -> void:
+func _notice(message: String, page_number := false) -> void:
+	if page_number and not store.prefs.get("show_page_numbers", true):
+		return
 	if menu.visible:
 		menu.set_status(message)
 	else:
-		badge.text = message.left(84)
-		_remaining = 1.7
+		_remaining = Notice.show_message(badge, message, store.prefs, page_number)
 
 func _failed(message: String) -> void:
 	_show("library")
@@ -161,6 +180,9 @@ func _command(action: String, value: Variant = null) -> void:
 		"jump":
 			_hide()
 			reader.jump(value)
+		"page_option":
+			reader.page_option(value)
+			previews.schedule(store.prefs.cache_mib)
 		"mode", "rtl", "cover", "gap", "offset":
 			reader.change_layout(action, value)
 		"fit_width", "fit_page", "reset_view", "recenter":
@@ -182,13 +204,24 @@ func _command(action: String, value: Variant = null) -> void:
 		"prefs":
 			store.prefs.merge(value, true)
 			store.changed("prefs")
+			if value.has("tilt_deg"):
+				reader.renderer.set_preferred_tilt(float(store.prefs.tilt_deg))
+			if value.has("cache_mib"):
+				previews.schedule(store.prefs.cache_mib)
 			_refresh()
 		"import":
-			importer.pick(value)
+			if not store.transferring():
+				importer.begin(value)
+				_refresh()
+		"forget":
+			importer.begin("forget", value)
 			_refresh()
-		"scan":
-			importer.scan()
+		"copy_answer":
+			importer.answer_copy(value)
 			_refresh()
+		"clear_cache":
+			previews.schedule(store.prefs.cache_mib, true)
+			_notice("Clearing cached previews…")
 		"cancel_import":
 			importer.cancel()
 		"remove":
@@ -209,7 +242,10 @@ func _command(action: String, value: Variant = null) -> void:
 
 func _open(id: String, target := -1) -> void:
 	if not library.available.has(id):
-		_notice("Reimport this CBZ to return to its pages.")
+		_notice("Relink this comic to return to its pages.")
+		return
+	if library.source_path(id).is_empty():
+		_notice("Source changed or unavailable. Refresh or reselect the original.")
 		return
 	reader.open(id, target)
 	_hide()
@@ -221,7 +257,7 @@ func _follow_entry(key: String) -> void:
 		return
 	var entry: Dictionary = store.entries[key]
 	if not library.available.has(entry.comic_id):
-		_notice("Reimport this CBZ to open this entry.")
+		_notice("Relink this comic to open this entry.")
 		return
 	if not reader.id.is_empty():
 		reader.history.remember(reader.id, reader.book.page)
@@ -233,18 +269,29 @@ func _annotate(action: String, value: Variant) -> void:
 		"toggle_bookmark": message = annotations.toggle()
 		"save_entry": message = annotations.save(value)
 		"delete_entry": message = annotations.remove(value)
+	previews.schedule(store.prefs.cache_mib)
 	_refresh()
 	_notice(message)
+
+func _previews_cleared(ok: bool) -> void:
+	menu.invalidate_previews()
+	_notice("Previews cleared. Refresh folders to rebuild covers." if ok else "Could not clear all previews.")
+
+func _copy_prompt(item: Dictionary) -> void:
+	_show("import")
+	menu.ask_copy(item)
 
 func _import_progress(message: String) -> void:
 	if menu.visible:
 		_notice(message)
 
-func _imported(id: String, title: String, count: int) -> void:
-	library.register(id, title, count)
+func _imported(id: String, title: String, count: int, source: Dictionary) -> void:
+	library.register(id, title, count, source)
+	previews.schedule(store.prefs.cache_mib)
 	_refresh()
 
 func _import_finished(message: String) -> void:
+	menu.invalidate_previews()
 	_refresh()
 	_notice(message)
 
@@ -256,7 +303,7 @@ func _remove(id: String) -> void:
 		reader.close()
 	if library.remove(id):
 		_refresh()
-		_notice("Private copy removed. Notes, bookmarks and progress kept.")
+		_notice("Removed from library. Notes, bookmarks and progress kept.")
 	else:
 		_refresh()
 		_notice("Could not remove the private copy.")

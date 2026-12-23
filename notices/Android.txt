@@ -1,0 +1,19 @@
+Quest Comic for Android
+
+The Godot 4.6.3 runtime and its bundled third-party components are covered
+by Godot-LICENSE.txt and Godot-COPYRIGHT.txt. The Android C++ runtime
+(libc++ and libc++abi) is covered by LLVM.txt.
+
+The Android build also uses the following Apache License 2.0 components.
+See Apache-2.0.txt for the license.
+
+OpenXR Loader for Android, Khronos Group
+https://github.com/KhronosGroup/OpenXR-SDK-Source
+
+AndroidX libraries, The Android Open Source Project
+https://android.googlesource.com/platform/frameworks/support/
+
+Kotlin, kotlinx.coroutines and annotations, JetBrains and contributors
+https://github.com/JetBrains/kotlin
+https://github.com/Kotlin/kotlinx.coroutines
+https://github.com/JetBrains/java-annotations

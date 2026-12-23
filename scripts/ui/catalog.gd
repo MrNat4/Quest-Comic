@@ -61,6 +61,8 @@ func rebuild(screen: String, data: Dictionary, reset: bool = false) -> void:
 func _progress(book: Dictionary) -> float:
 	if book.opened == 0:
 		return 0.0
+	if book.complete:
+		return 1.0
 	return clampf(float(book.furthest + 1) / maxi(book.count, 1), 0.0, 1.0)
 
 func _book_before(a: Dictionary, b: Dictionary) -> bool:
@@ -107,7 +109,7 @@ func draw(ui) -> void:
 	if _rows.is_empty():
 		var empty := "No matching items"
 		if _screen == "library" and ui.state.books.is_empty():
-			empty = "Import a CBZ to start reading"
+			empty = "Add a folder or file to start reading"
 		elif _screen == "index" and ui.state.entries.is_empty():
 			empty = "Add a bookmark or note from the reading menu"
 		ui.line(Rect2(42, 510, 1516, 72), empty, 38, ui.QUIET, true)
@@ -132,7 +134,7 @@ func _draw_library(ui) -> void:
 		resume_label += "   ·   " + str(_titles[continuation])
 	ui.button(Rect2(42, 124, 543, 86), resume_label, "open", continuation, true, false, active)
 	ui.button(Rect2(599, 124, 229, 86), "Recent only", "recent", null, recent)
-	ui.button(Rect2(842, 124, 292, 86), "Import comics", "screen", "import", not active)
+	ui.button(Rect2(842, 124, 292, 86), "Add comics", "screen", "import", not active)
 	ui.button(Rect2(1148, 124, 212, 86), "Settings", "screen", "settings")
 	ui.button(Rect2(1374, 124, 184, 86), "Exit", "confirm_exit", null, false, true)
 	_draw_search(ui, 420)
@@ -162,7 +164,9 @@ func _book_row(ui, book: Dictionary, y: int) -> void:
 	var area := Rect2(42, y, 1320, 150)
 	var pointed: bool = ui.target(area, "open", book.id)
 	ui.tile(area, ui.FOCUS if pointed else ui.PANEL)
-	ui.thumb(Rect2(58, y + 9, 100, 132), book.id)
+	var front := int(book.get("front", -1))
+	var key: String = book.id if front < 0 else book.id + "-front-" + str(front)
+	ui.thumb(Rect2(58, y + 9, 100, 132), key, book.id if front >= 0 else "")
 	ui.line(Rect2(184, y + 9, 1148, 48), book.title, 35)
 	var fraction := _progress(book)
 	var progress := "Page %d of %d    ·    %d%%" % [book.page + 1, book.count, int(fraction * 100)]

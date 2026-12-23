@@ -93,7 +93,8 @@ static func valid(section: String, data: Variant) -> bool:
 	match section:
 		"prefs":
 			return (
-				Notice.valid(data) and data.get("cache_mib", 64) in [16, 32, 64, 128, 256]
+				Notice.valid(data) and _integer(data.get("cache_mib", 64), 16, 256)
+				and int(data.get("cache_mib", 64)) in [16, 32, 64, 128, 256]
 				and data.get("sort") in ["title", "opened", "imported", "progress"]
 				and data.get("default_mode") in MODES and data.get("default_rtl") is bool
 				and data.get("default_cover") is bool and _number(data.get("default_gap"), 0, 0.15)

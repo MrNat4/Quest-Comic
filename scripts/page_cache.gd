@@ -74,13 +74,13 @@ func request(indices: Array, adjacent: Array = []) -> void:
 
 ## Called for new or restored bookmarks. Use the worker-produced preview, never a
 ## GPU readback. Missing/damaged pages can fall back to the comic cover.
-func save_thumbnail(index: int, front := false) -> String:
+func save_thumbnail(index: int, front := false, default_cover := false) -> String:
 	if not _displayed_pngs.has(index) or not _book.is_valid_filename():
 		return ""
 	var png: PackedByteArray = _displayed_pngs[index]
 	if png.is_empty() or DirAccess.make_dir_recursive_absolute("user://thumbs") != OK:
 		return ""
-	var path := thumbnail_path(_book, index, front)
+	var path := "user://thumbs/%s.png" % _book if default_cover else thumbnail_path(_book, index, front)
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		return ""

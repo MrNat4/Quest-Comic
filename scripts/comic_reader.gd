@@ -149,6 +149,8 @@ func _ready_pages(comic_id: String, indices: Array, textures: Array) -> void:
 	book.furthest = maxi(book.furthest, indices.back())
 	book.complete = book.furthest >= _spread.last_page
 	var front := int(book.get("front", -1))
+	if 0 in pages and not FileAccess.file_exists("user://thumbs/%s.png" % id):
+		cache.save_thumbnail(0, false, true)
 	if front in pages and not FileAccess.file_exists(Cache.thumbnail_path(id, front, true)):
 		cache.save_thumbnail(front, true)
 	book.opened = int(Time.get_unix_time_from_system())

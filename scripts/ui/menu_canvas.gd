@@ -2,6 +2,7 @@ extends "res://scripts/ui/menu_surface.gd"
 
 signal command(action: String, value: Variant)
 
+const PageOptions = preload("res://scripts/ui/page_options.gd")
 const Catalog = preload("res://scripts/ui/catalog.gd")
 const Keyboard = preload("res://scripts/ui/keyboard.gd")
 const Controls = preload("res://scripts/ui/reader_controls.gd")
@@ -19,6 +20,7 @@ var _status := ""
 var _expires := 0
 var _scroll_delay := 0.0
 var _scroll_direction := 0
+var _folder_offset := 0
 
 func open(section: String, data: Dictionary) -> void:
 	_stack.clear()
@@ -40,7 +42,7 @@ func refresh(data: Dictionary) -> void:
 	retry_missing_thumbs()
 	if screen.is_empty():
 		return
-	if screen in ["reader", "page"] and not state.books.has(state.id):
+	if screen in ["reader", "page", "pages"] and not state.books.has(state.id):
 		open("library", state)
 		return
 	if screen in LISTS:
@@ -79,7 +81,15 @@ func _push(section: String, kind: String = "", comic: String = "") -> void:
 	_stack.append({"screen": screen, "catalog": _catalog})
 	_enter(section, kind, comic)
 
+func ask_copy(item: Dictionary) -> void:
+	var size := "%.2f MiB" % (float(item.size) / 1048576.0)
+	var reason := "Keep offline access even when the source is unavailable." if item.requested else "Android granted temporary access only. Cancel to read in place for now."
+	_confirm("copy_answer", true, "Save a permanent private copy?", size + " required   ·   " + str(item.name),
+		reason, "Save copy")
+
 func back() -> void:
+	if screen == "confirm" and _confirmation.action == "copy_answer":
+		command.emit("copy_answer", false)
 	if _stack.is_empty():
 		if not state.id.is_empty():
 			command.emit("close", null)
@@ -157,7 +167,16 @@ func _handle(action: String, value: Variant) -> void:
 		"submit": _submit()
 		"remove_book":
 			_confirm("remove", value, "Remove this comic?", state.books[value].title,
-				"Only the private copy is removed. Progress, bookmarks and notes are kept.", "Remove")
+				"Removes the link and any private copy. Originals and reading data stay intact.", "Remove")
+		"folder_move":
+			_folder_offset += int(value)
+			invalidate()
+		"forget_folder":
+			_confirm("forget", value, "Release folder permission?", state.folders[value],
+				"To read linked books again you may need to add this folder again.", "Release")
+		"confirm_clear":
+			_confirm("clear_cache", null, "Clear preview cache?", "Removes locally generated thumbnails only.",
+				"Books, progress, notes and bookmarks are kept.", "Clear")
 		"remove_entry":
 			var entry: Dictionary = state.entries[value]
 			_confirm("delete_entry", value, "Delete this %s?" % entry.kind, entry.comic_title,
@@ -173,8 +192,10 @@ func _handle(action: String, value: Variant) -> void:
 				"This replaces any previous backup in that location.",
 				"Transfer the file to a computer before uninstalling.", "Export")
 		"accept":
+			var confirmed: String = _confirmation.action
+			_confirmation.action = ""
 			back()
-			command.emit(_confirmation.action, _confirmation.value)
+			command.emit(confirmed, _confirmation.value)
 		_:
 			command.emit(action, value)
 
@@ -232,13 +253,17 @@ func _draw() -> void:
 			if state.pages.size() == 2:
 				var low: int = state.pages.min()
 				var high: int = state.pages.max()
-				title = "Pages %d–%d of %d    ·    %s" % [low + 1, high + 1, book.count, book.title]
+				var separator := "–" if high == low + 1 else " + "
+				title = "Pages %d%s%d of %d    ·    %s" % [low + 1, separator, high + 1, book.count, book.title]
 		"index": title = "Bookmarks and notes"
 		"comics": title = "Filter by comic"
 		"page": title = "Select a page"
 		"settings": title = "Settings"
 		"controls": title = "Controls"
-		"import": title = "Import comics"
+		"pages": title = "Page options"
+		"comfort": title = "Reading comfort"
+		"storage": title = "Library storage"
+		"import": title = "Add comics"
 		"keyboard":
 			if _keyboard.mode == "entry":
 				var draft := _keyboard.draft
@@ -257,6 +282,9 @@ func _draw() -> void:
 		"keyboard": _keyboard.draw(self)
 		"confirm": _draw_confirmation()
 		"page": _draw_selection()
+		"pages": PageOptions.draw(self)
+		"comfort": Controls.comfort(self)
+		"storage": _draw_storage()
 		"import": _draw_import()
 	var footer := _status if not _status.is_empty() else "Point and pull either trigger to select"
 	if screen == "import" and not state.busy and not _status.is_empty():
@@ -280,19 +308,49 @@ func _draw_confirmation() -> void:
 	button(Rect2(816, 718, 626, 111), _confirmation.accept, "accept", null, false, true)
 
 func _draw_import() -> void:
-	var available := not bool(state.busy)
-	line(Rect2(42, 150, 1516, 74), "System file picker", 36, MINT)
-	button(Rect2(42, 249, 751, 109), "Choose one CBZ", "import", false, false, false, available)
-	button(Rect2(807, 249, 751, 109), "Choose multiple", "import", true, false, false, available)
-	line(Rect2(42, 420, 1516, 77), "Manual transfer", 36, MINT)
-	line(Rect2(42, 501, 1516, 68), "If the picker is unavailable, copy CBZ files by USB into this folder on your Quest.", 30)
-	line(Rect2(42, 571, 1516, 68), "Android/data/com.mrnat.questcomic/files/Import", 31, QUIET)
-	button(Rect2(42, 665, 1516, 107), "Scan Import folder", "scan", null, false, false, available)
-	if not available:
-		button(Rect2(42, 829, 1516, 105), "Cancel import", "cancel_import", null, false, true)
+	var idle := not bool(state.busy)
+	line(Rect2(42, 123, 1516, 66), "Read directly from shared storage", 35, MINT)
+	line(Rect2(42, 189, 1516, 64), "Choose Comics or another local folder. Each folder of loose images becomes one book.", 28)
+	button(Rect2(42, 264, 495, 93), "Add folder", "import", "folder", true, false, idle)
+	button(Rect2(550, 264, 495, 93), "Refresh folders", "import", "refresh", false, false, idle)
+	button(Rect2(1058, 264, 500, 93), "Manage storage", "screen", "storage")
+	line(Rect2(42, 375, 1516, 58), "CBZ, ZIP or individual images   ·   Offline copies are optional for archives.", 29, QUIET)
+	button(Rect2(42, 444, 495, 93), "Choose file", "import", "single", false, false, idle)
+	button(Rect2(550, 444, 495, 93), "Choose multiple", "import", "multiple", false, false, idle)
+	button(Rect2(1058, 444, 500, 93), "Offline copy…", "import", "offline", false, false, idle)
+	line(Rect2(42, 573, 1516, 58), "USB fallback if the Android picker is unavailable", 33, MINT)
+	line(Rect2(42, 639, 1516, 61), "Android/data/com.mrnat.questcomic/files/Import", 30)
+	button(Rect2(42, 714, 1516, 92), "Scan Import", "import", "scan", false, false, idle)
+	if not idle:
+		button(Rect2(42, 849, 1516, 105), "Cancel import", "cancel_import", null, false, true)
 	elif not _status.is_empty():
-		# Include the final warning even when a batch summary exceeds one line.
-		draw_multiline_string(_font, Vector2(55, 839), _status,
-			HORIZONTAL_ALIGNMENT_LEFT, 1490, 28, 4, MINT)
+		draw_multiline_string(_font, Vector2(55, 853), _status, HORIZONTAL_ALIGNMENT_LEFT, 1490, 28, 4, MINT)
 	else:
-		line(Rect2(42, 829, 1516, 105), "Quest Comic stores a private copy and leaves your source files untouched.", 30, QUIET, true)
+		line(Rect2(42, 849, 1516, 105), "Source files stay in place. Keep them available for reading.", 30, QUIET, true)
+
+func _draw_storage() -> void:
+	var idle := not bool(state.busy)
+	var keys: Array = state.folders.keys()
+	var last := maxi(0, keys.size() - 3)
+	_folder_offset = clampi(_folder_offset, 0, last)
+	line(Rect2(42, 140, 900, 80), "Remembered folders   ·   %d" % keys.size(), 33, MINT)
+	button(Rect2(1010, 140, 266, 80), "Previous", "folder_move", -3, false, false, _folder_offset > 0)
+	button(Rect2(1290, 140, 268, 80), "Next", "folder_move", 3, false, false, _folder_offset < last)
+	if keys.is_empty():
+		line(Rect2(42, 290, 1516, 84), "Add a folder in the Android picker to request lasting access.", 30, QUIET, true)
+	for i in mini(3, keys.size()):
+		var uri: String = keys[_folder_offset + i]
+		line(Rect2(42, 238 + i * 98, 1134, 84), state.folders[uri], 30)
+		button(Rect2(1190, 238 + i * 98, 368, 84), "Release access", "forget_folder", uri, false, true, idle)
+	button(Rect2(42, 554, 750, 94), "Add folder", "import", "folder", false, false, idle)
+	if idle:
+		button(Rect2(806, 554, 752, 94), "Refresh folders and USB", "import", "refresh", true)
+	else:
+		button(Rect2(806, 554, 752, 94), "Stop scanning", "cancel_import", null, false, true)
+	line(Rect2(42, 685, 1516, 62), "Disk space for cover and bookmark previews", 33, MINT)
+	var limit := int(state.prefs.get("cache_mib", 64))
+	button(Rect2(42, 766, 160, 90), "−", "prefs", {"cache_mib": limit >> 1}, false, false, limit > 16)
+	line(Rect2(216, 766, 398, 90), "%d MiB" % limit, 32, PAPER, true)
+	button(Rect2(628, 766, 164, 90), "+", "prefs", {"cache_mib": limit * 2}, false, false, limit < 256)
+	button(Rect2(806, 766, 752, 90), "Clear preview cache", "confirm_clear", null, false, false, idle)
+	line(Rect2(42, 881, 1516, 65), "Oldest previews are removed first. Reading data and source files are always kept.", 28, QUIET)

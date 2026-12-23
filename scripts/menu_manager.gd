@@ -78,6 +78,12 @@ func show_screen(screen: String, state: Dictionary) -> void:
 func refresh(state: Dictionary) -> void:
 	_canvas.refresh(state)
 
+func ask_copy(item: Dictionary) -> void:
+	_canvas.ask_copy(item)
+
+func invalidate_previews() -> void:
+	_canvas.reset_previews()
+
 func set_status(message: String) -> void:
 	_canvas.set_status(message)
 

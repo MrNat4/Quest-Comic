@@ -120,6 +120,12 @@ func thumb(rect: Rect2, key: String, fallback: String = "") -> void:
 	var extent := texture.get_size() * scale_factor
 	draw_texture_rect(texture, Rect2(rect.get_center() - extent * 0.5, extent), false)
 
+func reset_previews() -> void:
+	_thumbs.clear()
+	_queue.clear()
+	_decoding = ""
+	invalidate()
+
 func retry_missing_thumbs() -> void:
 	for key in _thumbs.keys():
 		if _thumbs[key] == null:
@@ -132,7 +138,8 @@ func _process(_delta: float) -> void:
 		var decoded: Image = _decoder.wait_to_finish()
 		if _thumbs.size() >= THUMB_LIMIT:
 			_thumbs.erase(_thumbs.keys().front())
-		_thumbs[_decoding] = ImageTexture.create_from_image(decoded) if decoded != null else null
+		if not _decoding.is_empty():
+			_thumbs[_decoding] = ImageTexture.create_from_image(decoded) if decoded != null else null
 		_decoding = ""
 		invalidate()
 	if not _queue.is_empty():
