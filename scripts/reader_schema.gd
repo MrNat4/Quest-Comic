@@ -1,9 +1,10 @@
 extends RefCounted
 ## All disk data, including backups from outside the app, crosses this boundary.
+const Notice = preload("res://scripts/notifications.gd")
 const MODES := ["single", "double", "auto"]
 const DEFAULTS := {
 	"sort": "opened", "default_mode": "single", "default_rtl": false,
-	"default_cover": false, "default_gap": 0.01
+	"default_cover": false, "default_gap": 0.01, "cache_mib": 64
 }
 
 static func book(id: String, title: String, count: int, prefs: Dictionary) -> Dictionary:
@@ -12,7 +13,8 @@ static func book(id: String, title: String, count: int, prefs: Dictionary) -> Di
 		"opened": 0, "page": 0, "furthest": 0, "complete": false,
 		"mode": prefs.default_mode, "rtl": prefs.default_rtl,
 		"cover": prefs.default_cover, "gap": prefs.default_gap,
-		"breaks": [], "landscapes": [], "view": {}
+		"breaks": [], "landscapes": [], "view": {},
+		"front": -1, "rear": -1, "hidden": [], "skip_before": false, "skip_after": false
 	}
 
 static func _hex(value: Variant, length: int) -> bool:
@@ -49,7 +51,15 @@ static func _valid_book(record: Dictionary) -> bool:
 			return false
 	if record.get("mode") not in MODES or not _number(record.get("gap"), 0.0, 0.15):
 		return false
-	for k in ["breaks", "landscapes"]:
+	for key in ["front", "rear"]:
+		if not _integer(record.get(key, -1), -1, int(record.count) - 1):
+			return false
+	for key in ["skip_before", "skip_after"]:
+		if not record.get(key, false) is bool:
+			return false
+	for k in ["breaks", "landscapes", "hidden"]:
+		if k == "hidden" and not record.has(k):
+			continue
 		if not record.get(k) is Array or record[k].size() > record.count:
 			return false
 		var previous := -1
@@ -83,10 +93,21 @@ static func valid(section: String, data: Variant) -> bool:
 	match section:
 		"prefs":
 			return (
-				data.get("sort") in ["title", "opened", "imported", "progress"]
+				Notice.valid(data) and data.get("cache_mib", 64) in [16, 32, 64, 128, 256]
+				and data.get("sort") in ["title", "opened", "imported", "progress"]
 				and data.get("default_mode") in MODES and data.get("default_rtl") is bool
 				and data.get("default_cover") is bool and _number(data.get("default_gap"), 0, 0.15)
 			)
+		"sources":
+			for key in data:
+				var source: Variant = data[key]
+				if not _hex(key, 64) or not source is Dictionary:
+					return false
+				if not _fields(source, ["path"], 16384) or not source.get("images") is bool:
+					return false
+				if not source.path.is_empty() and not (source.path.begins_with("/") or source.path.begins_with("content://")):
+					return false
+			return true
 		"books", "entries":
 			var books := section == "books"
 			for key in data:
@@ -110,11 +131,17 @@ static func normalize(section: String, data: Dictionary) -> void:
 	if section == "backup":
 		normalize("books", data.books)
 		normalize("entries", data.entries)
+	elif section == "prefs":
+		data.merge(DEFAULTS)
+		data.cache_mib = int(data.cache_mib)
 	elif section == "books":
 		for item in data.values():
 			for k in ["page", "count", "opened", "imported", "furthest"]:
 				item[k] = int(item[k])
-			for k in ["breaks", "landscapes"]:
+			for k in ["front", "rear"]:
+				item[k] = int(item.get(k, -1))
+			item.merge({"hidden": [], "skip_before": false, "skip_after": false})
+			for k in ["breaks", "landscapes", "hidden"]:
 				for i in item[k].size():
 					item[k][i] = int(item[k][i])
 	elif section == "entries":

@@ -8,6 +8,8 @@ const Schema = preload("res://scripts/reader_schema.gd")
 const VERSION := 1
 const LIMIT := 32 * 1024 * 1024
 var books := {}
+# Device-specific grants and paths never cross the JSON backup boundary.
+var sources := {}
 var prefs := Schema.DEFAULTS.duplicate()
 var entries := {}
 var warning := ""
@@ -18,7 +20,7 @@ var _writer := Thread.new()
 var _backup := Thread.new()
 
 func load_state() -> void:
-	for key in ["books", "prefs", "entries"]:
+	for key in ["books", "prefs", "entries", "sources"]:
 		var path := _path(key)
 		for suffix in ["", ".new", ".bak"]:
 			if not FileAccess.file_exists(path + suffix):

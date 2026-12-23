@@ -13,13 +13,32 @@ func setup(database: Store) -> void:
 static func path(id: String) -> String:
 	return "user://books/" + id + ".cbz"
 
+static func manifest(id: String) -> String:
+	return "user://books/" + id + ".images.json"
+
+func source_path(id: String) -> String:
+	if FileAccess.file_exists(path(id)):
+		return path(id)
+	var link: Dictionary = store.sources.get(id, {})
+	if link.get("path", "").is_empty():
+		return ""
+	return manifest(id) if link.images else link.path
+
 func refresh() -> void:
 	available.clear()
 	for id in store.books:
-		if FileAccess.file_exists(path(id)):
+		if store.sources.has(id) or FileAccess.file_exists(path(id)):
 			available[id] = store.books[id]
 
-func register(id: String, title: String, count: int) -> void:
+func register(id: String, title: String, count: int, source := {}) -> void:
+	if not source.is_empty():
+		# If an archive is replaced in place, its old anchors still belong to
+		# the original digest. Do not silently open the new book under that ID.
+		for key in store.sources:
+			if key != id and store.sources[key].path == source.path:
+				store.sources[key].path = ""
+		store.sources[id] = source
+		store.changed("sources")
 	if not store.books.has(id):
 		store.books[id] = Schema.book(id, title, count, store.prefs)
 	var book: Dictionary = store.books[id]
@@ -35,7 +54,10 @@ static func resize(book: Dictionary, count: int) -> void:
 		book.page = mini(book.page, count - 1)
 		book.furthest = mini(book.furthest, count - 1)
 		book.complete = book.furthest == count - 1
-		for key in ["breaks", "landscapes"]:
+		for key in ["front", "rear"]:
+			if book.get(key, -1) >= count:
+				book[key] = -1
+		for key in ["breaks", "landscapes", "hidden"]:
 			book[key] = book[key].filter(func(i): return i < count)
 
 func remove(id: String) -> bool:
@@ -44,6 +66,10 @@ func remove(id: String) -> bool:
 	var archive := path(id)
 	if FileAccess.file_exists(archive) and DirAccess.remove_absolute(ProjectSettings.globalize_path(archive)) != OK:
 		return false
+	if store.sources.erase(id):
+		store.changed("sources")
+	if FileAccess.file_exists(manifest(id)):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(manifest(id)))
 	available.erase(id)
 	# The record survives removal. The content digest will find it on reimport.
 	return true
