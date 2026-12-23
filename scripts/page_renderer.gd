@@ -9,7 +9,11 @@ var _surfaces: Array[MeshInstance3D] = []
 var _errors: Array[Label3D] = []
 var _aspects: Array[float] = []
 var _frame := Basis.IDENTITY
+var _incline := Basis.IDENTITY
 var _grab_offset := Transform3D.IDENTITY
+var _start_span := 0.0
+var _start_size := 1.0
+var _start_offset := Vector3.ZERO
 var _dragging := false
 
 func _ready() -> void:
@@ -100,19 +104,54 @@ func place(head: Transform3D, restore_tilt := false) -> void:
 	global_position = head.origin - _frame.z * view.distance
 	_rotate_panel()
 
-func _rotate_panel() -> void:
-	global_basis = _frame * Basis(view.tilt) * Basis(Vector3.BACK, view.roll)
+func set_preferred_tilt(degrees: float) -> void:
+	# A negative local X rotation brings the bottom edge towards the reader.
+	# Keep this global preference out of the saved per-comic grip rotation.
+	_incline = Basis(Vector3.RIGHT, -deg_to_rad(clampf(degrees, 0, 45)))
+	_rotate_panel()
 
-func grab(pose: Transform3D, head: Vector3) -> void:
+func _rotate_panel() -> void:
+	global_basis = _frame * Basis(view.tilt) * _incline * Basis(Vector3.BACK, view.roll)
+
+func grab(pose: Variant, head: Vector3) -> void:
+	if pose is Array:
+		_resize(pose[0], pose[1], head)
+	else:
+		_move(pose, head)
+
+func _move(pose: Transform3D, head: Vector3) -> void:
 	if not _dragging:
 		_grab_offset = pose.affine_inverse() * global_transform
 		_dragging = true
+		return
 	var proposed := pose * _grab_offset
 	var distance := proposed.origin.distance_to(head)
 	if distance >= 0.45 and distance <= 6.0:
 		global_transform = proposed.orthonormalized()
 		view.distance = distance
-		view.tilt = (_frame.inverse() * global_basis * Basis(Vector3.BACK, -view.roll)).get_rotation_quaternion()
+		var rotation := _frame.inverse() * global_basis * Basis(Vector3.BACK, -view.roll)
+		view.tilt = (rotation * _incline.inverse()).get_rotation_quaternion()
+
+func _resize(left: Vector3, right: Vector3, head: Vector3) -> void:
+	var midpoint := (left + right) * 0.5
+	var span := maxf(left.distance_to(right), 0.06)
+	if not _dragging:
+		_start_span = span
+		_start_size = view.size
+		_start_offset = global_position - midpoint
+		_dragging = true
+		return
+	var size := clampf(_start_size * span / _start_span, 0.25, 3.0)
+	# Scale about the midpoint projected onto the page plane. Scaling depth
+	# too would push the comic away as it grows, cancelling much of the zoom.
+	var lateral := _start_offset.slide(global_basis.z)
+	var proposed := midpoint + _start_offset + lateral * (size / _start_size - 1.0)
+	var distance := proposed.distance_to(head)
+	if distance >= 0.45 and distance <= 6.0:
+		global_position = proposed
+		view.distance = distance
+		view.size = size
+		layout()
 
 func release() -> void:
 	_dragging = false

@@ -22,3 +22,7 @@ pose = &"aim"
 [node name="Grip" type="XRController3D" parent="Origin"]
 tracker = &"right_hand"
 pose = &"grip"
+
+[node name="LeftGrip" type="XRController3D" parent="Origin"]
+tracker = &"left_hand"
+pose = &"grip"
