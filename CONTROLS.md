@@ -14,6 +14,7 @@
 | Left stick click | Recenter at the current viewing angle and saved distance |
 | Right stick click | Fit the complete page or spread and reset pan and zoom |
 | Hold either grip | Move and rotate the book with that controller. Release to leave it in place |
+| Right trigger + either grip | Translate in any direction with the gripping hand. Wrist rotation and scale stay locked |
 | Hold both grips | Spread your hands to enlarge the book or bring them together to shrink it |
 | Left grip + right stick up or down | Move farther away or closer |
 | Left grip + right stick left or right | Rotate counterclockwise or clockwise |
@@ -23,9 +24,13 @@
 | Left grip + B | Reset placement, size, distance, rotation, pan, fit and zoom |
 | Left grip + Y | Open the master index |
 
-Press the modifier first. Center the stick between gestures. A horizontal flick must pass 72% travel and return below 25% to rearm. Moving vertically to resize locks out turning for that stroke. A and X always follow the book's logical order. Right-to-left mode reverses spread placement and horizontal flick direction.
+Press the modifier first. Center the stick between gestures. A horizontal flick must pass 72% travel and return below 25% to rearm. Moving vertically to resize locks out turning for that stroke. On open pages A and X follow the book’s logical order. Right-to-left mode reverses spread placement and horizontal flick direction.
 
 ## Position and comfort
+
+- For translation only, hold the **right trigger** first and squeeze **one** grip. Move the gripping hand sideways, up or down, toward you or away. Release the trigger to return to normal grabbing. Both grips together take priority for resizing.
+- In **Settings → Display and movement**, try **Grip smoothing** at Off, 12, 24 or 40 ms. Start with 12 ms and decrease it if movement feels delayed. **Movement sensitivity** ranges from 50% to 150% for one-hand movement. At 100% the controller and book translate the same distance once smoothing settles.
+- **Edge antialiasing** requests Off, 2×, 4× or 8× MSAA. Compare text and outer edges at the same angle and distance. If motion becomes uneven at a higher setting, try 2× or Off. Hardware may limit the actual sample count.
 
 - For a left-grip shortcut, hold your left hand steady while pressing the button or moving the right stick. Left-handed repositioning begins after about 2 cm of movement or 4° of rotation. Using a shortcut reserves the squeeze until you release the left grip.
 - To resize, hold both grips and move your hands around the point you want to keep in place. The midpoint between the hands projects onto the page and follows your hands as you move. Release one grip to continue positioning with the other. Physical resizing preserves the page proportions and your current zoom.
@@ -41,11 +46,23 @@ Aim either controller and pull its trigger to select. Release before selecting a
 - **Fit page** shows the full artwork. **Fit width** fills the panel horizontally and starts at the top of a tall page. Pan down to continue reading. To keep more text visible without cropping, change physical size or distance.
 - **Settings → Controls reference** lists the mappings in the headset. Settings controls defaults for newly imported comics. Use the reading menu to change an existing comic.
 
+## Book and covers
+
+Open **B → Book and covers** while reading or **Settings → Book and covers** from the library.
+
+- Choose **Flat**, **Curved** or **Physical**. Adjust **Center fold** and **Page curvature** independently on the latter two surfaces. Set both to Off for straight pages with a physical binding.
+- **Front cover** and **Rear cover** close the book for inspection. Use either grip to rotate it. Press **X** to flip it or **B** for explicit front and rear choices. Press **A** to open it at your reading position. Changing the pose during inspection is temporary.
+- The front defaults to the first archive image, the rear to the last. Use **B → Page options** while reading to choose other images. Select **Plain board** under **Rear of this book** if the publication lacks a rear illustration.
+- **Open library books** sets the global behavior. Choose **Resume**, **First page** or **Closed**. **Open this book** overrides it for the current publication. **Default** restores inheritance. **Continue reading** in the library jumps directly to the most recent book’s saved page.
+- **First page** and **Last page** follow the current visible sequence. **Resume saved** returns to the position recorded when you opened the book, even after a jump. Selecting a page for reading updates progress. Cover inspection leaves it unchanged.
+- **Spread turn** defaults to **Instant**. Fast, Medium and Slow take 240, 450 and 750 ms respectively. Animation needs two full, readable, similarly sized spreads at normal zoom. Use **Fit page**. Single pages, cropped views and large layout changes turn instantly.
+- **Page-turn sound** is off by default. To enable it, supply a WAV sound effect you own or have permission to use, up to 512 KiB and three seconds. After first launch, place it at `/sdcard/Android/data/com.mrnat.questcomic/files/Exchange/page-turn.wav`, then select **Use local WAV**. No audio is bundled.
+
 ## Pairing pages
 
 In **Two pages**, turn off **Cover alone** to start with pages 1–2, 3–4 and so on. On the first pair, choose **Offset +1** to start the pair at page 2. Going back now shows page 1 alone. **Offset −1** moves the start of the pair one page earlier. Apply a correction at an insert to change pairing in that section. Earlier sections retain their boundaries. **Reset alignment** clears all manual boundaries for this comic. The separate cover setting and automatic landscape detection still apply.
 
-Choose **Right to left** for manga. Page numbers and annotations always refer to the sorted archive order. The gap buttons adjust the distance between pages in 5 mm steps. Use 0 mm for continuous artwork.
+Choose **Right to left** for manga. Page numbers and annotations always refer to the sorted archive order. The gap buttons adjust the distance between pages in 5 mm steps. Use 0 mm for continuous artwork. New installations default to 0 mm. An upgrade preserves previously saved gaps.
 
 ## Bookmarks, notes and return navigation
 

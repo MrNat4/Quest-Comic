@@ -1,8 +1,16 @@
 # Quest 3 manual checks
 
-The following v0.2.0 checks require a real headset. Desktop simulations cannot verify tracking, picker behavior or thermal performance.
+The following v0.3.0 checks require a real headset. Desktop simulations cannot verify tracking, picker behavior or thermal performance.
 
 Use [BUILD.md](BUILD.md) for the local export, import folder and JSON transfer steps. Start with disposable copies of comics you can identify by sight. Keep originals and a separate backup off the headset. Record the commit, Quest OS version, file name, steps and observed result for each failure.
+
+## First five minutes
+
+1. Update over v0.2.0 or preview 1. Open an existing comic and check its page, gap, offsets, bookmarks and notes.
+2. Set the gap to 0 mm. Compare the center seam, outer edges and small text at Off and 4× MSAA while moving your head slightly.
+3. Hold the right trigger with each grip separately. Twist your wrist while moving the book. Check that its angle and size stay fixed.
+4. Select **Physical**. Inspect the rear cover, rotate the book through a full turn and press **A**. Check the same reading position and pose.
+5. Turn forward and back through numbered spreads. Open a second archive format. Suspend, resume and restart the app.
 
 ## Prepare a small collection
 
@@ -19,7 +27,7 @@ Include a renamed, byte-identical copy of Order and enough distinct readable boo
 
 ## Upgrade and storage
 
-- [ ] Export your v0.1.0 progress and keep it off the headset. Update in place. Open an existing private comic without a picker grant. Confirm the page, saved view, offset adjustments, bookmarks and notes.
+- [ ] Export your v0.2.0 progress and keep it off the headset. Record a nonzero book gap and the global gap. Update in place to v0.3.0 (version code 4). Verify both saved gaps before changing any settings. Open an existing private comic without a picker grant. Confirm the page, saved view, offset adjustments, bookmarks and notes.
 - [ ] Add shared Comics and a second folder. Try ZIP and CBZ, individual images and a numbered loose-image subfolder. Reboot, add a new book to each, then refresh. Check whether both grants survive on this OS version. If the picker is missing try the USB procedure.
 - [ ] Check space before and after linking a large archive. Expect previews and metadata only. Request an **Offline copy**, verify the size and explanation, cancel it, then repeat and confirm. Check the private copy works without the source.
 - [ ] Release one folder in **Library storage**. Check the other still works. Missing books should retain their progress and annotations. Reselect the same folder and open a bookmark.
@@ -33,6 +41,29 @@ Include a renamed, byte-identical copy of Order and enough distinct readable boo
 - [ ] Copy a CBZ to the [Import folder](BUILD.md#usb-fallback-when-the-picker-is-unavailable), then **Scan Import**. Repeat the scan and try the renamed copy. Expect one entry per unique archive. Check that all original files remain unchanged.
 - [ ] Cancel a large transfer, then retry. Completed books should remain usable, with no partial book listed. Import the damaged and empty samples alongside a valid file. Check for clear errors, continued processing and a cover from page 2 of Damaged.
 - [ ] Scroll with both sticks and the list buttons. Search for part of a title in a different case, clear the search and cycle all four sorts. Check titles, covers, counts, **Recent only** and **Continue reading** after opening several books.
+
+## New archive formats
+
+- [ ] Use the same numbered images in ordinary CBZ, unencrypted CBR/RAR and RAR5, CB7/7z with LZMA2, and CBT/plain TAR. Check the first preview, natural ordering, last-page jump and reverse navigation. Compare archive contents and modification times before and after.
+- [ ] Try selected files, a persisted folder, USB Import and a confirmed offline copy. For each format, relaunch and jump from a note or bookmark. Record any provider that cannot seek.
+- [ ] Try a solid RAR5 or 7z and jump between the first and last spread. Measure waits and responsiveness. Confirm the previous spread stays visible during decoding. Switch books during a slow request and watch for stale frames.
+- [ ] Try truncated and encrypted archives, non-image entries and a TAR with a symbolic link. Check that unsupported books are skipped, no source files change, and a valid book opens afterward.
+
+## Geometry and movement
+
+- [ ] With disposable fresh app data on a separate test installation, verify a 0 mm default. Keep the installation containing your reading records intact.
+- [ ] Fix the page size, distance, lighting and view. In **Settings → Display and movement** compare Off, 2×, 4× and 8×. Look straight ahead, then tilt the book about 30°. Bob your head a few millimeters and check the center and outer edges separately at 0 mm and 10 mm. Compare artwork sharpness and text legibility. Record requested MSAA and measured frame rate if available.
+- [ ] Repeat with all three reading surfaces. Watch for a bright gap, flickering overlap or missing triangles at the spine. Check room-scale movement and sustained frame rate after 15 minutes. Reduce requested MSAA if the frame rate dips. Hardware may limit the effective sample count.
+- [ ] Try smoothing Off, 12, 24 and 40 ms with identical slow and quick motions. Evaluate jitter while holding still, delay on direction changes and stopping on release. Test sensitivity at 50%, 100% and 150%.
+- [ ] Use the right trigger with each gripping hand in turn. Move on all three axes and twist the controller. Return to free rotation, add the other grip to resize, then release one hand. Watch for jumps. Check that left-trigger zoom and all left-grip shortcuts still work. Open a menu and verify trigger selection cannot move the book.
+
+## Covers, opening and animated turns
+
+- [ ] Compare a thin issue and a long volume at equal height. Inspect the spine, paper edge and back. In two-page mode, check that paper transfers from right to left as you advance and reverses for manga. Vary center fold and curvature independently. Try both at zero.
+- [ ] Record page, completion status, angle and zoom midway through a book. Inspect each cover, rotate by hand, press **X**, then **A**. Confirm the original reading view returns and the book remains incomplete. Repeat with a custom cover pair, a landscape rear image, a plain rear board and a one-image book.
+- [ ] Suspend or exit during rear inspection. Reopen with **Continue reading** and verify that the saved page still matches. Try global **Closed** and per-book **First page** on different books. Test **Default**, **Resume**, **Resume saved**, hidden pages, first/last jumps and a direct note jump.
+- [ ] On numbered portraits with no hidden pages, select **Fit page**, **Two pages** and **Slow**. Turn from 1–2 to 3–4. Look for 2 on the outgoing face and 3 on its reverse, then check the opposite direction and right-to-left mode. Interrupt a turn, change modes and compare all speeds with **Instant**. Test automatic single-page and zoomed fallbacks.
+- [ ] Check silence with sound disabled. Test a short local WAV using [the controls guide](CONTROLS.md#book-and-covers). Confirm missing, invalid and oversized files leave reading usable. View **Settings → Third-party licenses** and check the archive notices.
 
 ## Reading and controls
 

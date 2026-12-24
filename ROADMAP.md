@@ -1,12 +1,18 @@
 # Quest Comic roadmap
 
-These ideas are for releases after v0.2.0. They do not imply a delivery date. Remote storage has high priority. Experimental work comes last.
+Quest Comic is the current development name. These ideas are for releases after v0.3.0. They do not imply a delivery date. Remote storage has high priority. Experimental work comes last.
 
 ## Remote storage · high priority
 
 - Support Windows shares and NAS devices over SMB, WebDAV and Nextcloud servers, Google Drive, Dropbox and Microsoft OneDrive. Evaluate additional providers as needed.
 - Browse remote comics in the native Quest Comic library alongside local books. Keep source access read-only.
 - Download on demand and stream parts of archives when the provider and format support it. Let readers set cache limits and choose which books to keep available offline. Avoid redundant permanent copies.
+
+## Publications and reading
+
+- Investigate EPUB and PDF alongside image archives. Explore reflow, font controls and stable reading positions for EPUB, and page rasterization and navigation for PDF.
+- Extend the reader for magazines and other publications. Consider distinct physical bindings for thin stapled issues, paperback volumes and hardcovers.
+- Evaluate faster random access to large solid archives within explicit storage and memory limits. Keep source files read-only.
 
 ## Library organization
 
@@ -19,14 +25,14 @@ These ideas are for releases after v0.2.0. They do not imply a delivery date. Re
 ## Comic presentation
 
 - Bring the selected cover toward the reader as the surrounding covers recede. Center the closed front cover vertically.
-- Let the reader flip the book over to see the rear cover, or view the exterior spread with the rear cover on the left and the front cover on the right.
+- Extend closed-book inspection with an exterior spread showing the rear cover on the left and the front cover on the right.
 - Animate the opening book so the spine moves to the center. Let the reader adjust the opening tilt. Return to the previous library position on closing.
 
 ## Accessibility
 
 - Let the reader point to magnify a speech bubble or narration box. Recognize the text with OCR and read the chosen bubble or box aloud on a button press.
 - Offer selectable text-to-speech voices, speed and volume, with optional synchronized highlighting.
-- Support bare-hand tracking and gesture controls while retaining controller alternatives.
+- Support hand tracking and physical page-turn gestures while retaining controller alternatives.
 
 ## Advanced image filters
 
@@ -38,15 +44,15 @@ These ideas are for releases after v0.2.0. They do not imply a delivery date. Re
 ## Audio and environments
 
 - Offer optional fan sounds, white noise, rain, library ambience and comic convention ambience. Use commercially compatible public-domain or CC0 audio.
-- Support local music playback and playlists, layered sounds with independent volume controls and optional page-turn sounds.
-- Offer solid colors, custom images and passthrough backgrounds, plus customizable virtual reading rooms.
+- Support local music playback and playlists, layered sounds with independent volume controls and a choice of licensed page-turn sounds.
+- Offer solid-color and custom-image backgrounds, passthrough and customizable reading environments. Reuse book geometry for interactive virtual bookshelves.
 - Add vintage spinning comic racks that readers can turn with controllers and eventually by hand.
 - Let readers virtually tear out a page or spread to display as a wall poster while keeping the original intact. Support personal photographs and artwork, custom frames, tape, pins and frameless presentation.
 - Save room decorations across sessions, referencing the original source images where practical.
 
 ## Platform support
 
-- Explore Windows PCVR, SteamVR, standalone and streamed use on Steam Frame, and other compatible OpenXR headsets.
+- Explore Windows and Linux PCVR, SteamVR and other compatible OpenXR headsets. Evaluate streamed use on Steam Frame and investigate native standalone deployment. Consider an optional conventional desktop reading mode.
 - Maintain a shared portable codebase. Isolate storage providers, controller mappings and platform integrations so each platform can share the reader.
 
 ## Commercial distribution
@@ -56,5 +62,5 @@ These ideas are for releases after v0.2.0. They do not imply a delivery date. Re
 
 ## Experimental · lowest priority
 
-- Explore automatic stereoscopic comic conversion with independent depth estimates for each panel. Keep lettering flat and readable over depth-enhanced artwork. Consider optional companion depth maps generated on a PC.
+- Keep automatic stereoscopic comic conversion a recreational experiment. Explore conversion with independent depth estimates for each panel. Keep lettering flat and readable over depth-enhanced artwork. Consider optional companion depth maps generated on a PC.
 - Investigate automatic speaker identification and character-specific narration voices.
