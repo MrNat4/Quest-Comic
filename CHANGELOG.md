@@ -2,6 +2,8 @@
 
 ## v0.3.0 · Android version code 4
 
+[Download v0.3.0 for Quest 3](https://raw.githubusercontent.com/MrNat4/Quest-Comic/apk-downloads/quest-comic-0.3.0-96102fc-debug.apk) · [SHA-256](https://raw.githubusercontent.com/MrNat4/Quest-Comic/apk-downloads/quest-comic-0.3.0-96102fc-debug.apk.sha256) · [Build source](https://github.com/MrNat4/Quest-Comic/tree/96102fc)
+
 - Added optional curved and physical reading surfaces alongside the default flat view. The physical book has a rounded spine, paper edges and two stacks that change thickness as you read.
 - Added closed-book inspection with front, rear and plain rear cover choices. Inspecting a cover keeps the reading position. Global opening behavior and individual book overrides support resume, first visible page and closed front cover.
 - Added first and last visible page shortcuts and a command to return to the saved position from the start of a reading session.

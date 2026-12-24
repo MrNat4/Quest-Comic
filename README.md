@@ -4,6 +4,8 @@ An offline, standalone comic reader for **Meta Quest 3**, written for **Godot 4.
 
 **v0.3.0** adds curved and physical books, cover inspection, optional animated spread turns, adjustable edge antialiasing and translation-only movement. Android also gains readers for selected RAR, 7-Zip and TAR archives.
 
+[Download v0.3.0 for Quest 3](https://raw.githubusercontent.com/MrNat4/Quest-Comic/apk-downloads/quest-comic-0.3.0-96102fc-debug.apk) · [SHA-256](https://raw.githubusercontent.com/MrNat4/Quest-Comic/apk-downloads/quest-comic-0.3.0-96102fc-debug.apk.sha256) · [Build source](https://github.com/MrNat4/Quest-Comic/tree/96102fc)
+
 **Upgrading from v0.2.0 or preview 1?** [Back up reading data](BUILD.md#back-up-and-restore) and keep original comics separately. Use the matching debug APK and SHA-256 file on the [downloads branch](https://github.com/MrNat4/Quest-Comic/tree/apk-downloads). Install in place with the same package and signing key. Uninstalling can erase your private books and annotations. Android generally blocks installing an older version over a newer one.
 
 [Changes](CHANGELOG.md) · [Future plans](ROADMAP.md) · [Third-party notices and distribution](LICENSES.md)
@@ -92,5 +94,11 @@ Use **Settings → Export JSON** and copy the file off the headset. Importing a 
 A serial page worker owns the open archive during a job. Godot ZIPReader handles CBZ and ZIP. The Android bridge opens a read-only descriptor for each native archive request and returns index data or a single member in memory. The cache gives priority to the visible spread and considers up to four adjacent pages. Obsolete results are discarded before GPU upload. A separate import worker decodes one cover at a time. Scene changes and texture creation stay on the main thread.
 
 The image budget reserves 176 MiB for cached mipmapped pages and small previews, 176 MiB for an outgoing spread, 96 MiB for upload staging, and 256 MiB each for page and import decoding including temporary buffers. The 960 MiB image planning budget excludes engine and driver overhead, MSAA buffers, native decoder allocations, archive directories, saved records and the menu. The native decoder separately budgets 144 MiB of cumulative wrapped allocations per request. The menu uses a 1600 × 1120 viewport and up to 20 cached thumbnails. Actual memory use and frame timing require headset measurement.
+
+### Rendering and motion tradeoffs
+
+The v0.2.0 viewport left 3D MSAA disabled. At oblique angles, tiny head movements can change which pixels a triangle edge covers. A zero gap removes the two exposed inner edges on a flat spread. The two page meshes now share the same seam coordinates without an overlapping strip that could cause depth conflicts. MSAA samples edge coverage, with higher sample counts requiring more bandwidth and memory. [Godot’s GLES3 renderer](https://github.com/godotengine/godot/blob/4.6.3-stable/drivers/gles3/storage/render_scene_buffers_gles3.cpp) can clamp the count or disable unsupported multiview MSAA. The reader keeps the runtime eye resolution and foveation policy, with no forced supersampling or image blur.
+
+Grip motion uses elapsed time with a 50 ms cap per update and an optional exponential response. The default 12 ms setting is a compromise between jitter and input lag. Try Off to compare direct tracking with smoothing. Tracking quality and missed frames can both affect movement. The cause of the reported jerkiness remains unconfirmed.
 
 The Touch action map and CPU image decoder are adapted from [Quest Photo](https://github.com/MrNat4/Quest-Photo), along with its OpenXR, controller-grab and view-state patterns. This project has no runtime dependency on that repository.
