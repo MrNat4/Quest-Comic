@@ -1,10 +1,22 @@
 extends Node3D
 
 const ViewState = preload("res://scripts/view_state.gd")
+const Turn = preload("res://scripts/book_turn.gd")
+const Rustle = preload("res://scripts/paper_audio.gd")
+const PhysicalBook = preload("res://scripts/physical_book.gd")
 const MAX_WIDTH := 1.7
 
 var view := ViewState.new()
 var gap := 0.0
+var _volume := PhysicalBook.new()
+var _options := {"presentation": "flat", "closed": false}
+var _rects := []
+var _materials := []
+var _reading_pose := {}
+var _turn_seconds := 0.0
+var _turn := Turn.new()
+var _sound := Rustle.new()
+var _audible := false
 var _surfaces: Array[MeshInstance3D] = []
 var _errors: Array[Label3D] = []
 var _aspects: Array[float] = []
@@ -22,6 +34,9 @@ var _hand_origin := Vector3.ZERO
 var _panel_origin := Vector3.ZERO
 
 func _ready() -> void:
+	add_child(_volume)
+	add_child(_turn)
+	add_child(_sound)
 	for i in 2:
 		var face := MeshInstance3D.new()
 		var surface := StandardMaterial3D.new()
@@ -43,7 +58,65 @@ func _ready() -> void:
 		add_child(message)
 		_errors.append(message)
 
-func display(textures: Array, new_gap: float) -> void:
+func load_paper_sound(folder: String) -> bool:
+	return _sound.load_effect(folder)
+
+func configure(prefs: Dictionary) -> void:
+	_options.presentation = prefs.get("presentation", "flat")
+	_options.fold = float(prefs.get("fold", 50)) / 100.0
+	_options.curve = float(prefs.get("curve", 50)) / 100.0
+	_audible = prefs.get("paper_sound", false)
+	if not _audible:
+		_sound.stop()
+		_sound.stream = null
+	_turn_seconds = float(prefs.get("turn_ms", 0)) / 1000.0
+	layout()
+
+func progress(count: int, current: int, rtl: bool) -> void:
+	_options.count = count
+	_options.fraction = float(current) / maxi(1, count - 1)
+	_options.rtl = rtl
+
+func inspecting() -> bool:
+	return not _reading_pose.is_empty()
+
+func inspect(front: Texture2D, rear: Texture2D, reverse: bool) -> void:
+	if not inspecting():
+		_reading_pose = {"view": view.snapshot(), "pose": global_transform, "frame": _frame}
+		view.fit(false)
+	_options.closed = true
+	_options.front = front
+	_options.rear = rear
+	display([front], 0)
+	face_cover(reverse)
+
+func face_cover(reverse: bool) -> void:
+	release()
+	view.roll = 0
+	var flip := Basis(Vector3.UP, PI if reverse else 0.0)
+	view.tilt = (_incline * flip * _incline.inverse()).get_rotation_quaternion()
+	_rotate_panel()
+
+func end_inspection() -> void:
+	if not inspecting():
+		return
+	release()
+	_frame = _reading_pose.frame
+	global_transform = _reading_pose.pose
+	view.restore(_reading_pose.view)
+	_reading_pose.clear()
+	_options.closed = false
+	_options.erase("front")
+	_options.erase("rear")
+
+func display(textures: Array, new_gap: float, step := 0) -> void:
+	var animate := step != 0 and _turn_seconds > 0 and _rects.size() == 2 and textures.size() == 2
+	animate = animate and not view.fit_width and is_equal_approx(view.zoom, 1.0) and not inspecting()
+	var old_rects := _rects
+	var old_mats := []
+	if animate:
+		for mat in _materials:
+			old_mats.append(mat.duplicate())
 	gap = new_gap
 	_aspects.clear()
 	for i in 2:
@@ -57,10 +130,29 @@ func display(textures: Array, new_gap: float) -> void:
 			surface.albedo_color = Color.WHITE if texture else Color("211d28")
 			_aspects.append(float(texture.get_width()) / texture.get_height() if texture else 0.7)
 	layout()
+	if step != 0 and _audible:
+		_sound.rustle()
+	if animate and _rects.size() == 2:
+		for i in 2:
+			var scale_change: Vector2 = _rects[i].size / old_rects[i].size
+			if scale_change.x < 0.80 or scale_change.x > 1.25 or scale_change.y < 0.80 or scale_change.y > 1.25:
+				return
+		_turn.start(old_rects, old_mats, _rects, _materials, (step > 0) != _options.rtl,
+				_turn_seconds, view.distance * 0.65)
+
+func stop_turn() -> void:
+	if _turn.is_turning():
+		_turn.finish()
 
 # Clip both rectangles against the same window. Zooming across a seam never
 # scales either page differently, and texture coordinates never wrap.
 func layout() -> void:
+	stop_turn()
+	_rects = []
+	_materials = []
+	var flat: bool = not _options.closed and _options.presentation == "flat"
+	if flat or _aspects.is_empty():
+		_volume.clear()
 	if _aspects.is_empty():
 		return
 	view.constrain()
@@ -88,25 +180,31 @@ func layout() -> void:
 		# independent center/scale transforms and the resulting rounding gap.
 		if i == 0:
 			seam = minf(page.end.x, bounds.end.x)
-		elif gutter == 0.0 and cropped.has_area() and _surfaces[0].visible:
+		elif gutter == 0.0 and cropped.has_area() and not _rects.is_empty():
 			var end := cropped.end.x
 			cropped.position.x = seam
 			cropped.size.x = end - seam
 		var face := _surfaces[i]
 		var surface := face.material_override as StandardMaterial3D
-		face.visible = cropped.has_area()
-		_errors[i].visible = face.visible and surface.albedo_texture == null
-		if not face.visible:
+		face.visible = flat and cropped.has_area()
+		_errors[i].visible = cropped.has_area() and surface.albedo_texture == null
+		if not cropped.has_area():
 			continue
 		var center := cropped.get_center()
 		var right := seam if i == 0 else cropped.end.x
-		_flat_rect(face.mesh, cropped.position.x, right, -cropped.position.y, -cropped.end.y)
+		if flat:
+			_flat_rect(face.mesh, cropped.position.x, right, -cropped.position.y, -cropped.end.y)
+		_rects.append(Rect2(cropped.position.x, -cropped.end.y, right - cropped.position.x, cropped.size.y))
+		_materials.append(surface)
 		var fraction := cropped.size / page.size
 		var offset := (cropped.position - page.position) / page.size
 		surface.uv1_scale = Vector3(fraction.x, fraction.y, 1)
 		surface.uv1_offset = Vector3(offset.x, offset.y, 0)
 		_errors[i].position = Vector3(center.x, -center.y, 0.002)
 		_errors[i].scale = Vector3.ONE * minf(cropped.size.x / 0.52, cropped.size.y / 0.18)
+
+	if not flat:
+		_volume.rebuild(_rects, _materials, _options)
 
 static func _flat_rect(mesh: ArrayMesh, x0: float, x1: float, top: float, bottom: float) -> void:
 	var arrays := []

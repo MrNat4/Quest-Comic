@@ -59,6 +59,8 @@ func _ready() -> void:
 	previews.schedule(store.prefs.cache_mib)
 	add_child(reader)
 	reader.setup(library, head, self)
+	if store.prefs.get("paper_sound", false) and not reader.renderer.load_paper_sound(importer.exchange_dir()):
+		store.prefs.paper_sound = false
 	Display.apply(get_viewport(), reader.renderer, store.prefs)
 	reader.renderer.set_preferred_tilt(float(store.prefs.get("tilt_deg", 0)))
 	annotations.setup(store, reader)
@@ -123,6 +125,7 @@ func _pointer(lt: bool, rt: bool, scroll: float, delta: float) -> void:
 func _state() -> Dictionary:
 	return {
 		"books": library.available, "entries": store.entries, "prefs": store.prefs,
+		"closed": reader.closed, "resume_page": reader.resume_page,
 		"id": reader.id, "pages": reader.pages, "loading": reader.loading,
 		"folders": importer.folders, "reveal": reader.reveal, "links": store.sources,
 		"history": reader.history.has_previous(), "busy": importer.is_busy()
@@ -178,6 +181,19 @@ func _command(action: String, value: Variant = null) -> void:
 			_show(action)
 		"open":
 			_open(value)
+		"continue":
+			if library.available.has(value):
+				_open(value, library.available[value].page)
+		"navigate":
+			_hide()
+			reader.navigate(value)
+		"book_setting":
+			if not reader.id.is_empty():
+				reader.book.merge(value, true)
+				store.changed("books")
+				if reader.closed and value.has("plain_rear"):
+					reader.inspect(true)
+				_refresh()
 		"turn", "flick":
 			_hide()
 			var reverse: bool = action == "flick" and reader.book.get("rtl", false)
@@ -207,9 +223,14 @@ func _command(action: String, value: Variant = null) -> void:
 				_refresh()
 				_notice("Previous comic unavailable.")
 		"prefs":
+			if value.get("paper_sound", false) and not reader.renderer.load_paper_sound(importer.exchange_dir()):
+				_notice("Add Exchange/page-turn.wav first (up to 512 KiB and 3 seconds).")
+				return
 			store.prefs.merge(value, true)
 			store.changed("prefs")
 			Display.apply(get_viewport(), reader.renderer, store.prefs)
+			if value.has("presentation") or value.has("curve") or value.has("fold") or value.has("turn_ms") or value.has("paper_sound"):
+				reader.renderer.configure(store.prefs)
 			if value.has("tilt_deg"):
 				reader.renderer.set_preferred_tilt(float(store.prefs.tilt_deg))
 			if value.has("cache_mib"):

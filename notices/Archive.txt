@@ -68,8 +68,7 @@ SUCH DAMAGE.
 
 Borrowed from FreeBSD's <sys/endian.h>
 
-	The Regents of the University of California.
-Copyright (c) 1993
+Copyright (c) 1993 The Regents of the University of California.
 All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
@@ -121,6 +120,7 @@ OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE.
 
 Copyright (c) 2025 Tobias Stoeckmann
+SPDX-License-Identifier: BSD-2-Clause
 All rights reserved.
 
 

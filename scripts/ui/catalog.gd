@@ -132,7 +132,7 @@ func _draw_library(ui) -> void:
 	var resume_label := "Continue reading"
 	if active:
 		resume_label += "   ·   " + str(_titles[continuation])
-	ui.button(Rect2(42, 124, 543, 86), resume_label, "open", continuation, true, false, active)
+	ui.button(Rect2(42, 124, 543, 86), resume_label, "continue", continuation, true, false, active)
 	ui.button(Rect2(599, 124, 229, 86), "Recent only", "recent", null, recent)
 	ui.button(Rect2(842, 124, 292, 86), "Add comics", "screen", "import", not active)
 	ui.button(Rect2(1148, 124, 212, 86), "Settings", "screen", "settings")

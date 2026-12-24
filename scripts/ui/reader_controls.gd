@@ -67,10 +67,10 @@ static func reader(ui) -> void:
 	ui.button(Rect2(42, 849, 496, 83), "Page options", "screen", "pages", false, false, available)
 	ui.button(Rect2(552, 849, 496, 83), "Settings", "screen", "settings")
 	ui.button(Rect2(1062, 849, 496, 83), "Controls", "screen", "controls")
-	var help := "Drag the slider, then choose Go to page."
-	if book.mode != "single":
-		help = "Offset moves the pair by one page. Reset alignment clears all offsets for this comic."
-	ui.line(Rect2(42, 949, 1516, 80), help, 28, ui.QUIET, true)
+	ui.button(Rect2(42, 946, 408, 83), "Book and covers", "screen", "publication")
+	ui.button(Rect2(464, 946, 290, 83), "First page", "navigate", "first")
+	ui.button(Rect2(768, 946, 290, 83), "Last page", "navigate", "last")
+	ui.button(Rect2(1072, 946, 486, 83), "Resume saved · %d" % (ui.state.get("resume_page", book.page) + 1), "navigate", "resume")
 
 static func settings(ui) -> void:
 	var prefs: Dictionary = ui.state.prefs
@@ -82,7 +82,9 @@ static func settings(ui) -> void:
 	ui.line(Rect2(42, 522, 1516, 65), "JSON backups use Exchange/quest-comic.json. Copy this file off the headset for safekeeping.", 29, ui.PAPER)
 	ui.button(Rect2(42, 614, 750, 93), "Export JSON", "confirm_export", null, false, false, not ui.state.busy)
 	ui.button(Rect2(806, 614, 752, 93), "Import JSON", "confirm_restore", null, false, false, not ui.state.busy)
-	ui.button(Rect2(42, 735, 1516, 93), "Display and movement", "screen", "display")
+	ui.button(Rect2(42, 735, 496, 93), "Display and movement", "screen", "display")
+	ui.button(Rect2(552, 735, 496, 93), "Book and covers", "screen", "publication")
+	ui.button(Rect2(1062, 735, 496, 93), "Third-party licenses", "screen", "licenses")
 	ui.button(Rect2(42, 856, 496, 107), "Library storage", "screen", "storage")
 	ui.button(Rect2(552, 856, 496, 107), "Reading comfort", "screen", "comfort")
 	ui.button(Rect2(1062, 856, 496, 107), "Controls reference", "screen", "controls")

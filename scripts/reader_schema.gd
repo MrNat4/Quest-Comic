@@ -39,6 +39,8 @@ static func _fields(data: Dictionary, keys: Array, limit: int) -> bool:
 	return true
 
 static func _valid_book(record: Dictionary) -> bool:
+	if record.get("opening", "inherit") not in ["inherit", "first", "resume", "closed"] or not record.get("plain_rear", false) is bool:
+		return false
 	if not _fields(record, ["title"], 512) or not _integer(record.get("count"), 1, 20000):
 		return false
 	for k in ["imported", "opened"]:
@@ -93,6 +95,15 @@ static func valid(section: String, data: Variant) -> bool:
 		return false
 	match section:
 		"prefs":
+			if data.get("presentation", "flat") not in ["flat", "curved", "physical"]:
+				return false
+			if data.get("opening", "resume") not in ["first", "resume", "closed"]:
+				return false
+			for key in ["curve", "fold"]:
+				if not _integer(data.get(key, 50), 0, 100):
+					return false
+			if not _integer(data.get("turn_ms", 0), 0, 1200) or not data.get("paper_sound", false) is bool:
+				return false
 			return (
 				Display.valid(data) and Notice.valid(data) and _integer(data.get("cache_mib", 64), 16, 256)
 				and int(data.get("cache_mib", 64)) in [16, 32, 64, 128, 256]

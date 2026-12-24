@@ -4,6 +4,8 @@ signal command(action: String, value: Variant)
 
 const PageOptions = preload("res://scripts/ui/page_options.gd")
 const Display = preload("res://scripts/display_settings.gd")
+const Publication = preload("res://scripts/ui/publication_controls.gd")
+const Licenses = preload("res://scripts/ui/license_browser.gd")
 const Catalog = preload("res://scripts/ui/catalog.gd")
 const Keyboard = preload("res://scripts/ui/keyboard.gd")
 const Controls = preload("res://scripts/ui/reader_controls.gd")
@@ -14,6 +16,7 @@ var slider := 0
 var screen := ""
 var _stack: Array[Dictionary] = []
 var _catalog := Catalog.new()
+var _licenses := Licenses.new()
 var _keyboard := Keyboard.new()
 var _confirmation := {}
 var _new_kind := ""
@@ -102,20 +105,23 @@ func back() -> void:
 	refresh(state)
 
 func scroll(amount: float, delta: float) -> void:
-	if screen not in LISTS or absf(amount) < 0.32:
+	if (screen not in LISTS and screen != "license") or absf(amount) < 0.32:
 		_scroll_delay = 0
 		_scroll_direction = 0
 		return
 	var direction := 1 if amount < 0 else -1
 	_scroll_delay -= delta
 	if direction != _scroll_direction or _scroll_delay <= 0:
-		_catalog.move(direction)
+		if screen == "license":
+			_licenses.move(direction)
+		else:
+			_catalog.move(direction)
 		_scroll_delay = 0.36 if direction != _scroll_direction else lerpf(0.29, 0.11, absf(amount))
 		_scroll_direction = direction
 		invalidate()
 
 func drag_slider(point: Vector2) -> void:
-	if screen == "reader" and point.x >= 0:
+	if screen == "reader" and not state.get("closed", false) and point.x >= 0:
 		var next := Controls.slider_page(point, state.books[state.id].count)
 		if next != slider:
 			slider = next
@@ -135,6 +141,12 @@ func _handle(action: String, value: Variant) -> void:
 	match action:
 		"back": back()
 		"screen": _push(value)
+		"license":
+			_licenses.open(value)
+			_push("license")
+		"license_move":
+			_licenses.move(value)
+			invalidate()
 		"comic_entries": _push("index", value, state.id)
 		"all_entries": _push("index", value)
 		"move":
@@ -260,7 +272,10 @@ func _draw() -> void:
 		"comics": title = "Filter by comic"
 		"page": title = "Select a page"
 		"settings": title = "Settings"
+		"licenses": title = "Third-party licenses"
+		"license": title = _licenses.title
 		"controls": title = "Controls"
+		"publication": title = "Book settings and covers"
 		"pages": title = "Page options"
 		"display": title = "Display and movement"
 		"comfort": title = "Reading comfort"
@@ -278,8 +293,14 @@ func _draw() -> void:
 		button(Rect2(1316, 25, 242, 78), "B   Back" if not _stack.is_empty() else "B   Read", "back")
 	match screen:
 		"library", "index", "comics": _catalog.draw(self)
-		"reader": Controls.reader(self)
+		"reader":
+			if state.get("closed", false):
+				Publication.covers(self)
+			else:
+				Controls.reader(self)
+		"publication": Publication.draw(self)
 		"settings": Controls.settings(self)
+		"licenses", "license": _licenses.draw(self, screen == "license")
 		"controls": Controls.controls(self)
 		"keyboard": _keyboard.draw(self)
 		"confirm": _draw_confirmation()
@@ -317,7 +338,7 @@ func _draw_import() -> void:
 	button(Rect2(42, 264, 495, 93), "Add folder", "import", "folder", true, false, idle)
 	button(Rect2(550, 264, 495, 93), "Refresh folders", "import", "refresh", false, false, idle)
 	button(Rect2(1058, 264, 500, 93), "Manage storage", "screen", "storage")
-	line(Rect2(42, 375, 1516, 58), "CBZ, ZIP or individual images   ·   Offline copies are optional for archives.", 29, QUIET)
+	line(Rect2(42, 375, 1516, 58), "CBZ / ZIP, CBR / RAR, CB7 / 7Z, CBT / TAR and individual images", 29, QUIET)
 	button(Rect2(42, 444, 495, 93), "Choose file", "import", "single", false, false, idle)
 	button(Rect2(550, 444, 495, 93), "Choose multiple", "import", "multiple", false, false, idle)
 	button(Rect2(1058, 444, 500, 93), "Offline copy…", "import", "offline", false, false, idle)
